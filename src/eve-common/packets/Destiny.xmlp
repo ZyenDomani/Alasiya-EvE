@@ -340,7 +340,7 @@ DST_WARPEXIT = 11
             <!-- 0: shipID -->
             <int name="entityID" />
             <!-- 1: moduleID (shipID for NPC) -->
-            <int name="moduleID" />
+            <long name="moduleID" />
             <!-- 2: moduleTypeID -->
             <int name="moduleTypeID" />
             <!-- 3: targetID or None -->
@@ -363,7 +363,7 @@ DST_WARPEXIT = 11
             <int name="repeat" />
             <!-- 12: startTime -->
             <long name="startTime" />
-            <!-- 13: turretID, boosterID or None  - turretID for fired weapons, boosterID for prop mods, none for neither.  -->
+            <!-- 13: override default turretID, boosterID or None  - turretID for fired weapons, boosterID for prop mods, none for neither.  -->
             <raw name="graphicInfo" />
         </tupleInline>
       </tupleInline>
@@ -484,7 +484,7 @@ DST_WARPEXIT = 11
       </tupleInline>
   </elementDef>
 
-  <elementDef name="CmdOrbit" decode="false">
+  <elementDef name="CmdOrbitBall" decode="false">
       <tupleInline>
         <!-- 0 -->
         <stringInline value="Orbit" />

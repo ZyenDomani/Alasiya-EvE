@@ -121,7 +121,7 @@ void Civilian::Stop() {
     CmdStop du;
         du.entityID = m_itemID;
     PyTuple *up = du.Encode();
-    m_destSE->SysBubble()->BubblecastDestinyUpdate(&up, "Fake Destiny Updates for Civilian (Stop)");
+    m_destSE->SysBubble()->BubblecastUpdate(&up, "Fake Destiny Updates for Civilian (Stop)");
     PyDecRef(up);
 }
 
@@ -193,7 +193,7 @@ void Civilian::Warp(SpaceEntity* ptargetSE) {
         wt.distance = 0;
         wt.warpSpeed = m_type->GetAttribute(AttrWarpFactor).get_int() * 10;      // warp speed x10
     up.push_back(wt.Encode());
-    m_origSE->SysBubble()->BubblecastDestinyUpdate(up, "Fake Destiny Updates for Civilian (WARP)");
+    m_origSE->SysBubble()->BubblecastUpdate(up, "Fake Destiny Updates for Civilian (WARP)");
 
     // send warp gfx
     //SendGFX10(m_itemID,"effects.Warping" );
@@ -223,7 +223,7 @@ void Civilian::Add(SystemBubble* pBubble) {
     addballs.slims->AddItem(new PyObject("foo.SlimItem", MakeSlimItem()));
 	//bubblecast the update
     PyTuple* up = addballs.Encode();
-    pBubble->BubblecastDestinyUpdate(&up, "Civ AddBall");
+    pBubble->BubblecastUpdate(&up, "Civ AddBall");
     PySafeDecRef(up);
 
     delete destinyBuffer; // Safe tracking cleanup
@@ -238,7 +238,7 @@ void Civilian::Remove(SystemBubble* pBubble) {
         removeball.Dump(DESTINY__BALL_DUMP, "    ");
 
     PyTuple *tmp = removeball.Encode();
-    pBubble->BubblecastDestinyUpdate(&tmp, "Civ RemoveBall");
+    pBubble->BubblecastUpdate(&tmp, "Civ RemoveBall");
     PySafeDecRef(tmp);
 }
 
@@ -275,7 +275,7 @@ void Civilian::SendGateActivity(SpaceEntity* pGateSE) const {
         effect.start = 1;
         effect.active = 0;
     PyTuple *up = effect.Encode();
-    pGateSE->SysBubble()->BubblecastDestinyEvent(&up, "Civ Gate Event" );
+    pGateSE->SysBubble()->BubblecastEvent(&up, "Civ Gate Event" );
     PyDecRef(up);
 }
 
@@ -388,10 +388,10 @@ void Civilian::SendShipVars(SystemBubble* pBubble) {
         sbmass.entityID = m_itemID;
         sbmass.mass = m_type->GetAttribute(AttrMass).get_uint32();
     updates.push_back(sbmass.Encode());
-    SetBallSpeed sbspeed;
-        sbspeed.entityID = m_itemID;
-        sbspeed.speed = m_type->GetAttribute(AttrMaxVelocity).get_uint32();
-    updates.push_back(sbspeed.Encode());
+    SetBallSpeed sbs;
+        sbs.entityID = m_itemID;
+        sbs.speed = m_type->GetAttribute(AttrMaxVelocity).get_uint32();
+    updates.push_back(sbs.Encode());
     if ((m_state == Civ::State::Departing) and (m_origSE->IsStationSE())) {
         StationData stationData;
         stDataMgr.GetStationData(m_origSE->GetID(), stationData);
@@ -409,5 +409,5 @@ void Civilian::SendShipVars(SystemBubble* pBubble) {
             bv.z = m_velocity.z;
         updates.push_back(bv.Encode());
     }
-    pBubble->BubblecastDestinyUpdate(updates, "Fake Destiny Updates for Civilian ship vars");
+    pBubble->BubblecastUpdate(updates, "Fake Destiny Updates for Civilian ship vars");
 }

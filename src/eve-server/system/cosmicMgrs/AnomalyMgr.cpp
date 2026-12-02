@@ -213,7 +213,7 @@ void AnomalyMgr::CreateAnomaly(int8 typeID/*0*/)
         //default to 1/80
         sig.sigStrength = 0.0125;
         // default to rogue drones
-        sig.ownerID = factionUnknown;
+        sig.ownerID = Faction::Angel;
     if (sConfig.debug.AnomalyFaction) {
         sig.ownerID = sConfig.debug.AnomalyFaction;
     } else if (MakeRandomFloat() > 0.1) { // 10% chance to be rogue drones

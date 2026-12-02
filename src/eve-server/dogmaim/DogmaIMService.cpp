@@ -189,7 +189,7 @@ PyResult DogmaIMBound::Handle_ClearTargets(PyCallArgs& call) {
     }
 
     mySE->TargetMgr()->ClearTargets();
-    //mySE->TargetMgr()->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::ClientReq);
+    //mySE->TargetMgr()->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::ClientReq);
     return nullptr;
 }
 

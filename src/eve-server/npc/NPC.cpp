@@ -27,10 +27,11 @@
 
 #include "../eve-server.h"
 
-#include "Client.h"
-#include "EntityMgr.h"
-#include "EVEServerConfig.h"
-#include "StaticDataMgr.h"
+#include "../Client.h"
+#include "../EntityMgr.h"
+#include "../EVEServerConfig.h"
+#include "../StaticDataMgr.h"
+#include "../StressTestMgr.h"
 #include "fleet/FleetService.h"
 #include "inventory/AttributeEnum.h"
 #include "map/MapDB.h"
@@ -169,13 +170,17 @@ void NPC::UseArmorRepairer() {
     UpdateDamage();
 }
 
-// do npcs warpto anything other than a point?  no.
-void NPC::WarpTo(SystemBubble* pBubble, Vector3d destPoint, int32 distance) {
-    // set ai state to avoid changing this warp command
+bool NPC::WarpTo(SystemBubble* pBubble, Vector3d destPoint, int32 distance) {
     if (destPoint.isZero()) {
         BallPark::Stop(m_moveData);
-        sLog.Error("NPC::WarpTo()", "DestPoint is zero and pSE is null.");
-        return;
+        sLog.Error("NPC::WarpTo()", "DestPoint is zero.");
+        return false;
+    }
+
+    if (pBubble == nullptr) {
+        BallPark::Stop(m_moveData);
+        sLog.Error("NPC::WarpTo()", "Bubble is null.");
+        return false;
     }
 
     Vector3d warp_vector = destPoint - GetPosition();
@@ -183,7 +188,7 @@ void NPC::WarpTo(SystemBubble* pBubble, Vector3d destPoint, int32 distance) {
     //in the off-chance dist < 1 - could be set to (unlikely)
     if (warpDistance < 25000) {
         sLog.Warning("NPC::WarpTo", "warp dist < 25km for %s(%u)", GetName(), GetID());
-        return;
+        return false;
     }
 
     // set state to disallow ai changing this warp command
@@ -199,6 +204,7 @@ void NPC::WarpTo(SystemBubble* pBubble, Vector3d destPoint, int32 distance) {
 
     // required warp data
     m_moveData->SetHeading(head);
+    m_moveData->SetSkipTic(false);
     m_moveData->SetTargetDistance(warpDistance);
     m_moveData->SetTargetPoint(destPoint);
     m_moveData->warpState.targBubble = pBubble;
@@ -230,15 +236,19 @@ void NPC::WarpTo(SystemBubble* pBubble, Vector3d destPoint, int32 distance) {
     float elapsedVirtualSec = accelDuration + cruiseDuration + std::log(S / entryDist);
     uint32 curTic = m_system->GetTicCount();
     uint32 arrivalTic = curTic + static_cast<uint32>(std::round(elapsedVirtualSec));
+    m_moveData->SetBallMode(Ball::Mode::WARP);
+    m_moveData->warpState.active = true;
     m_moveData->warpState.startTic = curTic;
 
     m_system->AddPendingWarp(arrivalTic, this);
 
     if (is_log_enabled(NPC__MESSAGE)) {
         float timeRemaining = arrivalTic - curTic;
-        _log(NPC__MESSAGE, "NPC::WarpTo() %s(%u) setting targetPoint: %0.2f,%0.2f,%0.2f in bubble %u with remaining Time of %0.1fs", \
-        GetName(), GetID(), destPoint.x, destPoint.y, destPoint.z, pBubble->GetID(), timeRemaining);
+        _log(NPC__MESSAGE, "NPC::WarpTo() %s(%u) setting bubble %u arrivalTic to %u with %0.1fs left in warp.", \
+                GetName(), GetID(), pBubble->GetID(), arrivalTic, timeRemaining);
     }
+
+    return true;
 }
 
 // idea taken from ccp's destiny code
@@ -247,15 +257,12 @@ void NPC::EntityWarpIn() {
  *    already done all aligning and acceleration stuff and can go directly
  *    into doing warpDistance.
  */
-
     const Vector3d& head      = m_moveData->GetDesiredHeading();
-    const Vector3d& destPoint = m_moveData->GetTargetPoint();
+    const Vector3d& destPoint = m_moveData->warpState.targBubble->GetCenter();
     const double entryDist    = std::min(245000.0, static_cast<double>(m_moveData->warpState.warpSpeed) * 0.9);
 
-    m_moveData->SetBallMode(Ball::Mode::WARP);
     m_moveData->SetMyVelocity(head * entryDist);
-    m_moveData->warpState.active = true;
-    m_moveData->warpState.phase  = WarpState::Phase::Decel;
+    m_moveData->warpState.phase = WarpState::Phase::Decel;
 
     Vector3d& position = GetPositionRef();
     position.x = destPoint.x - (head.x * entryDist);
@@ -413,20 +420,20 @@ void NPC::Killed(Damage &fatal_blow) {
     // set killer info
     uint32 killerID = 0;
     Client* pClient(nullptr);
-    SpaceEntity* killer(fatal_blow.srcSE);
+    SpaceEntity* pKillerSE(fatal_blow.srcSE);
 
-    if (killer->HasPilot()) {
-        pClient = killer->GetPilot();
+    if (pKillerSE->HasPilot()) {
+        pClient = pKillerSE->GetPilot();
         killerID = pClient->GetCharacterID();
-    } else if (killer->IsDroneSE()) {
-        pClient = sEntityMgr.FindClientByCharID(killer->GetSelf()->ownerID());
+    } else if (pKillerSE->IsDroneSE()) {
+        pClient = sEntityMgr.FindClientByCharID(pKillerSE->GetSelf()->ownerID());
         if (pClient == nullptr) {
             sLog.Error("NPC::Killed()", "killer == IsDrone and pPlayer == nullptr");
         } else {
             killerID = pClient->GetCharacterID();
         }
     } else {
-        killerID = killer->GetID();
+        killerID = pKillerSE->GetID();
     }
 
     if (pClient != nullptr) {
@@ -449,6 +456,12 @@ void NPC::Killed(Damage &fatal_blow) {
             }
         }
     }
+
+    if (pKillerSE->IsNPCSE() and pKillerSE->GetNPCSE()->GetAI()->IsStress())
+        sStressTest.RecordKill(pKillerSE);
+
+    if (m_AI->IsStress() and !sConfig.server.StressWrecks)
+        return;
 
     Vector3d wreckPosition = m_self->position();
     if (wreckPosition.isNaN()) {
@@ -476,14 +489,15 @@ void NPC::Killed(Damage &fatal_blow) {
                 GetName(), GetID(), x(), y(), z(), wreckItemRef->name(), wreckItemRef->itemID(), wreckPosition.x, wreckPosition.y, wreckPosition.z);
 
     // need to determine if this is a hauler, and get size for appropriate loot
-    if ((MakeRandomFloat() < sConfig.npc.LootDropChance) or (m_allyID == factionUnknown) or m_hauler)
-        DropLoot(wreckItemRef, m_self->groupID(), killerID);
+    if (!m_AI->IsStress())
+        if ((MakeRandomFloat() < sConfig.npc.LootDropChance) or (m_allyID == Faction::Unknown) or m_hauler)
+            DropLoot(wreckItemRef, m_self->groupID(), killerID);
 
     DBSystemDynamicEntity wreckData = DBSystemDynamicEntity();
-        wreckData.allianceID = (killer->GetAllianceID() == 0 ? m_allyID : killer->GetAllianceID());
+        wreckData.allianceID = (pKillerSE->GetAllianceID() == 0 ? m_allyID : pKillerSE->GetAllianceID());
         wreckData.categoryID = EVEDB::invCategories::Celestial;
-        wreckData.corporationID = killer->GetCorporationID();
-        wreckData.factionID = (killer->GetWarFactionID() == 0 ? m_warID : killer->GetWarFactionID());
+        wreckData.corporationID = pKillerSE->GetCorporationID();
+        wreckData.factionID = (pKillerSE->GetWarFactionID() == 0 ? m_warID : pKillerSE->GetWarFactionID());
         wreckData.groupID = EVEDB::invGroups::Wreck;
         wreckData.itemID = wreckItemRef->itemID();
         wreckData.itemName = std::move(wreck_name);

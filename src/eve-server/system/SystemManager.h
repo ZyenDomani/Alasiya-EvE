@@ -119,6 +119,7 @@ public:
     uint32 GetSysNPCCount()                             { return m_npcs.size(); }
     uint32 GetPendingWarpCount()                        { return m_npcWarpInMap.size(); }
     void AddPendingWarp(uint32 arrivalTic, NPC* pNPC)   { m_npcWarpInMap.emplace(arrivalTic, pNPC); }
+    Vector3d GetStrongHold(uint32 factionID);
 
     int32 GetTicCount()                                 { return m_ticStamp; }
 

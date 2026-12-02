@@ -37,6 +37,10 @@ jettison customs office causes segfault
 *******************************************************
 **********  errors and other found shit...high priority
 
+verify player's distance checks are using live data, not cached, to follow this same logic;
+        may have to write method for targmgr to accomplish this unless something better comes up
+
+
 (u)int8 types use null ('\000') in place of 0
   this causes problems with c-style strings, which i use extensively in saving thru stringstream and it's insertion op (<<)
   to fix this, as there are very few cases it's required, cast the int8 data to int16 before insertion

@@ -1,28 +1,11 @@
-/*
-    ------------------------------------------------------------------------------------
-    LICENSE:
-    ------------------------------------------------------------------------------------
-    This file is part of EVEmu: EVE Online Server Emulator
-    Copyright 2006 - 2016 The EVEmu Team
-    For the latest information visit http://evemu.org
-    ------------------------------------------------------------------------------------
-    This program is free software; you can redistribute it and/or modify it under
-    the terms of the GNU Lesser General Public License as published by the Free Software
-    Foundation; either version 2 of the License, or (at your option) any later
-    version.
-
-    This program is distributed in the hope that it will be useful, but WITHOUT
-    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
-    FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public License for more details.
-
-    You should have received a copy of the GNU Lesser General Public License along with
-    this program; if not, write to the Free Software Foundation, Inc., 59 Temple
-    Place - Suite 330, Boston, MA 02111-1307, USA, or go to
-    http://www.gnu.org/copyleft/lesser.txt.
-    ------------------------------------------------------------------------------------
-    Author:        Zhur
-    Rewrite:    Allan
-*/
+/**
+ * NPCAI.h
+ *      this is the base class for all npc-type ai classes
+ *
+ * @Author:     Allan
+ * @AI Version: 1.71
+ * @Date:       24Nov26
+ */
 
 #pragma once
 
@@ -35,142 +18,119 @@ class Timer;
 
 class NPCAI {
 public:
-    //NOTE:  state and action are reversed from drones
     struct State {
-        enum {
-            Invalid     = -1,
-            Passive     = 0,  // non-combat npcs    no targeting, no weapons
-            Delay       = 1,
-            Wandering   = 2,
-            Idle        = 3,  // not doing anything....idle.
-            Chasing     = 4,  // target out of range to attack/follow, but within npc sight range....use mwd/ab if equiped
-            Following   = 5,  // too close to chase, but to far to engage
-            Engaged     = 6,  // actively fighting
-            Assisting   = 7,  // another npc was signaling; this npc is boosting
-            Fleeing     = 8,  // running away
-            Signaling   = 9,  // calling for help
-            WarpOut     = 10,  // leaving bubble
-            WarpFollow  = 11   // will follow warping ship to their destination (adv)
+        enum : int8 {
+            Invalid      = -1,
+            Passive      = 0,  // non-combat NPCs: no targeting, no weapons
+            Delay        = 1,  // chasing with MWD activation delay active
+            Wandering    = 2,  // idle orbit around wreck/asteroid
+            Idle         = 3,  // scanning for targets
+            Chasing      = 4,  // target outside attack range: full MWD speed
+            Following    = 5,  // between optimal and falloff: closing while firing
+            Engaged      = 6,  // inside optimal/fly range: orbiting and firing
+            Assisting    = 7,  // responding to ally signal
+            Fleeing      = 8,  // running away at max speed before warp-out
+            Signaling    = 9,  // calling for reinforcements
+            WarpOut      = 10, // warping out of bubble
+            WarpFollow   = 11, // following warping target (CONCORD/advanced)
+            RandomWander = 12
         };
     };
 
-    struct Action {
-        enum {
-            // these act on m_*target. attack is missile/lazor; action is all others, including self
-            Invalid     = -1,
-            Passive     = 0,  // non-combat npcs    no targeting, no weapons
-            Idle        = 1,  // not doing anything....idle.
-            Wandering   = 2,
-            Attack      = 3,  // only acts on m_attackTarget
-            // the following act on m_actionTarget
-            ShieldRep   = 4,  //
-            ArmorRep    = 5,  //
-            Web         = 6,  //
-            Scram       = 7,  //
-            EWar        = 8   //
-        };
+    struct ModuleSlot {
+        ModuleSlot(uint16 typeID, uint16 chargeID=0) : cycleTimer(0) { moduleTypeID = typeID; chargeTypeID = chargeID; }
+        SpaceEntity*    targetSE        = nullptr;
+        int64           startTime       = 0;
+        Timer           cycleTimer;
+        int32           durationMs      = 5000;
+        float           appliedModifier = 0.0f;
+        uint16          moduleTypeID    = 0;
+        uint16          chargeTypeID    = 0;
+        bool            active          = false;
     };
 
-    // default c'tor
-    NPCAI() =delete;
-    // main c'tor
-    NPCAI(NPC *who);
-    // copy c'tor
-    NPCAI(const NPCAI& oth) =delete;
-    // move c'tor
-    NPCAI(NPCAI&& oth) noexcept =default;
-    // copy assignment
-    NPCAI& operator=(const NPCAI& oth) =delete;
-    // move assignment
-    NPCAI& operator=(NPCAI&& oth) =default;
-    // d'tor
-    ~NPCAI()                                            { /* do nothing here */ }
+    NPCAI() = delete;
+    explicit NPCAI(NPC* who);
+    NPCAI(const NPCAI& oth) = delete;
+    NPCAI(NPCAI&& oth) noexcept = default;
+    NPCAI& operator=(const NPCAI& oth) = delete;
+    NPCAI& operator=(NPCAI&& oth) noexcept = default;
+    virtual ~NPCAI() = default;
 
-    void                Init();  // initialize multiple variables after npc/se created
+    virtual void        Init();
+    virtual void        Process();
 
-    // this is called from NPC::Process() which is called from SystemManager::Process()
-    void                Process();
+    virtual void        Target(SpaceEntity* pTargetSE);
+    virtual void        Targeted(SpaceEntity* pSE);
+    virtual void        TargetLost(SpaceEntity* pSE);
+    virtual void        TargetWarping(SpaceEntity* pSE);
+    virtual void        ReportDamage(uint8 type = 0, SpaceEntity* pSourceSE = nullptr);
+    virtual void        ShipArrived(Client* pClient);
 
-    void                Target(SpaceEntity* pTargetSE);
-    void                Targeted(SpaceEntity* pSE);
-    void                TargetLost(SpaceEntity* pSE);
-    void                TargetWarping(SpaceEntity* pSE);
-    void                ReportDamage(uint8 type=0, SpaceEntity* pSourceSE=nullptr);
+    void                DisableRepTimers(bool shield = true, bool armor = true);
 
-    void                DisableRepTimers(bool shield=true, bool armor=true);
+    /* Public getters (TurretMath / Telemetry) */
+    bool                IsIdle() const                  { return (m_state == State::Idle); }
+    bool                IsFighting() const;
+    double              GetTrackingSpeed() const        { return m_trackingSpeed; }
+    uint16              GetSize() const                 { return m_size; }
+    uint16              GetMaxSpeed() const             { return m_maxSpeed; }
+    uint16              GetCruiseSpeed() const          { return m_cruiseSpeed; }
+    int8                GetState() const                { return m_state; }
 
-    // public methods to enable calls from other classes (namely, TurretMath.cpp)
-    bool                IsIdle()                        { return (m_state == NPCAI::State::Idle); }
-    bool                IsFighting();
-    uint16              GetOptimalRange()               { return m_optimalRange; }
-    int32               GetFalloff()                    { return m_falloffDistance; }
-    double              GetTrackingSpeed()              { return m_trackingSpeed; }
-
-    uint16              GetSize()                       { return m_size; }
-
-    uint16              GetMaxSpeed()                   { return m_maxSpeed; }
-    uint16              GetCruiseSpeed()                { return m_cruiseSpeed; }
-
-    // npcAI methods
-    void                SendGFX(Client* pClient=nullptr);
+    /* GFX & WarpOut helpers */
+    void                SendGFX(uint16 gfxID, bool start=false, Client* pClient = nullptr);
     void                SetWarpout()                    { m_state = State::WarpOut; }
     void                DisableWarpOutTimer()           { m_warpOutTimer.Disable(); }
     void                WarpOutComplete();
 
-    void                LaunchMissile(uint16 typeID, SpaceEntity* pTargetSE);   // us to them
-    void                MissileLaunched(Missile* pMissile); // them to us
+    void                LaunchMissile(uint16 typeID, SpaceEntity* pTargetSE);
+    void                MissileLaunched(Missile* pMissile);
 
-    void                ShipArrived(Client* pClient);
+    /* StressTestMgr hooks */
+    bool                IsStress() const                { return (m_stress > 0); }
+    uint8               GetStressMode() const           { return m_stress; }
+    void                SetStress(uint8 set);
+    void                SetMode(uint8 mode, SpaceEntity* pTargetSE = nullptr);
+    void                SetRandom();
 
 protected:
-    // idle.  not doing anything
-    void                SetIdle();
-    void                WarpOut();
-    // this will check for all action/attack types (lazor, ewar, tackle)
-    void                DoAction();
-    // no targets in sight.  wandering around until warp out or targets appear
-    void                SetWander();
+    /* Overridable state-machine hooks for RatAI / SwarmAI / SentryAI / ConcordAI / SleeperAI */
+    virtual void        SetIdle();
+    virtual void        WarpOut();
+    virtual void        DoAction();
+    virtual void        SetWander();
     // running away....use m_maxSpeed then warp away when out of range (does this make sense??)
-    void                SetFleeing(SpaceEntity* pTargetSE);
-    void                ClearTarget(SpaceEntity* pTargetSE);
+    virtual void        SetFleeing(SpaceEntity* pTargetSE);
+    virtual void        ClearTarget(SpaceEntity* pTargetSE);
     // calling for help..use m_orbitSpeed *2 to speed tank while calling for reinforcements
-    void                SetSignaling(SpaceEntity* pTargetSE);
-    // updates target distance to determine action
-    void                CheckDistance(SpaceEntity* pTargetSE);
-    // advanced method to pick preferred target
-    void                PickTarget();
-    // NOTE:  must call destiny->follow (or another movement call) after changing speed
-    void                ChangeSpeed();
+    virtual void        SetSignaling(SpaceEntity* pTargetSE);
+    virtual void        CheckDistance(SpaceEntity* pTargetSE);
+    virtual void        PickTarget();
+    virtual void        ChangeSpeed();
     // Method to broadcast misc tidbits to local channel of all players in bubble
-    void                BcastLocal(uint8 state);
+    virtual void        BcastLocal(uint8 state);
     // method to tether npc to bubble to avoid excessive kiting and extreme distance wandering
-    void                CheckHomePoint();       //NOTE:  this is not for deadspace or anomaly
+    virtual void        CheckHomePoint();
 
-    //actual attacking methods
+    /* Combat movement & weapon execution */
     // target within npc sight range. range 4+  use m_maxSpeed to get within falloff
-    void                SetChasing(SpaceEntity* pTargetSE);
+    virtual void        SetChasing(SpaceEntity* pTargetSE);
     // between optimal and falloff.  range 3   try to get closer, but still orbiting and attacking
-    void                SetFollowing(SpaceEntity* pTargetSE);
+    virtual void        SetFollowing(SpaceEntity* pTargetSE);
     // actively fighting (in orbit).  range 2  use m_orbitSpeed.
-    void                SetEngaged(SpaceEntity* pTargetSE);
+    virtual void        SetEngaged(SpaceEntity* pTargetSE);
     // only for using lasers
-    void                ShootTarget();
+    virtual void        ShootTarget();
     // only for modules (not pewpew or missiles)
     void                EffectTarget();
 
-    // for npcs that can rep
-    void                Heal();
-    // for npcs that have modules
-    void                UseModule();
+    virtual void        UseModule();
 
-    bool                InFlyRange(SpaceEntity* pTargetSE);            // near    - range 1
-    bool                InOptimalRange(SpaceEntity* pTargetSE);        // close   - range 2
-    bool                InFalloffDistance(SpaceEntity* pTargetSE);     // mid     - range 3
-    bool                InAttackRange(SpaceEntity* pTargetSE);         // far     - range 4
-    bool                InChaseRange(SpaceEntity* pTargetSE);          // distant - range 5
-    bool                InSightRange(SpaceEntity* pTargetSE);          // sight   - range 6
+    void                ProcessTackle(uint16 fxID, ModuleSlot& slot);
+    void                ProcessRemoteRepair(uint16 fxID, ModuleSlot& slot);
+    void                ProcessEwar(uint16 fxID, ModuleSlot& slot);
 
-    // checks all targets
     bool                isValidTarget();
 
     void                ClearAllTimers();
@@ -178,54 +138,52 @@ protected:
     void                SetAttackTimers();
     void                ClearAttackTimers();
 
-    uint16              GetTargetingTime();
+    uint16              GetTargetingTime() const;
+    const char*         GetStateName(int8 stateID) const;
+    const char*         GetSizeName() const;
 
-    const char*         GetStateName(int8 stateID);
-    const char*         GetActionName(int8 actionID);
-    const char*         GetSizeName();
-
-    // advanced AI methods
+    /* Advanced AI helpers */
     void                SwitchTarget();
-    void                Guard(SpaceEntity* pTargetSE); // for now, orbit? target ship at 1/2 orbit range
-    void                Assist(SpaceEntity* pTargetSE);// use reppers on target
+    void                Guard(SpaceEntity* pTargetSE);
+    void                Assist(SpaceEntity* pTargetSE);
     SpaceEntity*        FindSecondaryTarget();
     float               AggroModifiers(SpaceEntity* pTargetSE);
     SpaceEntity*        EvaluateThreats();
     void                ExecuteCombatMovement(SpaceEntity* pPlayerTarget);
 
-private:
+protected:
     NPC*                myNPC;
     SpaceEntity*        m_actionTarget;
     SpaceEntity*        m_attackTarget;
     InventoryItemRef    m_self;
 
-    // not sure how im gonna do this yet...160 fx types
-    std::vector<TypeEffects>   m_effectMap;             //  all 'modules' this npc has (using effect data)
+    std::vector<TypeEffects> m_effectMap;
+    std::unordered_map<int16, ModuleSlot>   m_moduleMap;             // fxID, moduledata
 
-    std::map<int8, uint16>     m_attackFxMap;           // (NPCAI::State, fxID)
-    std::map<int8, uint16>     m_defendFXMap;           // (NPCAI::State, fxID)
+    Vector3d            m_homePoint;
 
-    Vector3d            m_homePoint;                    // tether for idle and wander distance check
-
+    int64               m_attackTime;
     int64               m_actionTime;
-    int64               m_attackTime;                   // timestamp when attack started
-    int64               m_chaseTimeEnd;                 // timestamp when npc chasing will end (maxChaseDuration)
+    int64               m_chaseTimeEnd;
 
-    //in order of distance  far to close
-    double              m_sightRange;                   //[6] npc sight range
-    double              m_sightRangeSq;
-    double              m_chaseRange;                   //[5] min distance to activate mwd, if equipped  (attack + falloff)
-    double              m_chaseRangeSq;
-    double              m_attackRange;                  //[4] maximum engagement distance (optimal + falloff)
-    double              m_attackRangeSq;
-    double              m_falloffDistance;              //[3] distance past optimal where accuracy has fallen by half
-    double              m_falloffDistanceSq;
-    double              m_optimalRange;                 //[2] no distance penality
-    double              m_optimalRangeSq;
-    double              m_flyRange;                     //[1] preferred orbit distance
+    // ranges
+    double              m_flyRange;
     double              m_flyRangeSq;
+    double              m_missileRange;
+    /*
+     * Tier    Turret NPC Formula      Missile NPC Formula     Behavior
+     * 5 (Sight)
+     *        max(dbSight, chase + optimal)   max(dbSight, chase * 1.15)      Locks target; drops aggro beyond this unless locked/shot.
+     * 4 (Chase / MWD)
+     *        optimal + (2 * falloff) maxMissileRange (vel * time)    Burns MWD/AB to get inside max flight envelope.
+     * 3 (Attack / Brake)
+     *        optimal + falloff       maxMissileRange * 0.85  Cuts MWD/AB and launches missiles (Action::Attack) with buffer for target movement.
+     * 2 (Optimal)
+     *        AttrMaxRange    maxMissileRange * 0.70  Guaranteed hit envelope even against kiting targets.
+     * 1 (Orbit Floor)
+     *        AttrEntityFlyRange (clamped <= optimal) AttrEntityFlyRange (clamped <= maxMissileRange * 0.80)  Orbits at comfortable standoff (10–25+ km) firing missiles.
+     */
 
-    //these attributes are cached to reduce access times. (faster but uses more memory)
     int32               m_actionSpeed;
     int32               m_attackSpeed;
     int32               m_armorRepairDuration;
@@ -233,6 +191,8 @@ private:
     int32               m_attackDelayMin;
     int32               m_attackDelayMax;
     int32               m_missileLaunchSpeed;
+    int32               m_chaseDelayMs;
+    int32               m_chaseDurationMs;
 
     Timer               m_actionTimer;                  // action timer - module use, not lazors
     Timer               m_attackTimer;                  // main attack (lazer, tackle, ewar, etc)
@@ -243,40 +203,29 @@ private:
     Timer               m_warpOutTimer;                 // as stated
     Timer               m_retargetTimer;                // comfort breaker (allow npcs to change targets)
 
-    float               m_sigRadModifier;               // signature radius modifier.  used when ab/mwd engaged
-    float               m_switchTargChance;             //fuzzy logic
+    float               m_sigRadModifier;
+    float               m_switchTargChance;
     float               m_trackingSpeed;
     float               m_damageMultiplier;
     float               m_defenderChance;
     float               m_armorRepairDelayChance;
     float               m_shieldBoosterDelayChance;
+    float               m_chaseDelayChance;
+    float               m_chaseDurationChance;
 
     uint16              m_size;
     uint16              m_effectID;
-    uint16              m_turretID;
     uint16              m_maxSpeed;                     // mwd speed
     uint16              m_cruiseSpeed;                  // normal and orbit speed
-    uint16              m_missileTypeID;
+    uint16              m_chargeID;
+    uint16              m_turretID;
+    uint16              m_missileID;
 
     int8                m_state;
-    int8                m_action;
     int8                m_maxLockedTargets;
+    uint8               m_stress;
 
-    bool                m_useSigRadius     :1;
-    bool                m_useSecondTarget  :1;
-    bool                m_useTargSwitching :1;
-
+    bool                m_useSigRadius;
+    bool                m_useSecondTarget;
+    bool                m_useTargSwitching;
 };
-
-
-/*  these are only for sleepers (hence the high attr #'s)
-    AttrAI_ShouldUseTargetSwitching = 1648,
-    AttrAI_ShouldUseSecondaryTarget = 1649,
-    AttrAI_ShouldUseSignatureRadius = 1650,
-    AttrAI_ChanceToNotTargetSwitch = 1651,
-    AttrAI_ShouldUseEffectMultiplier = 1652,
-    AttrAI_ImmuneToSuperWeapon = 1654,
-    AttrAI_PreferredSignatureRadius = 1655,
-    AttrAI_TankingModifierDrone = 1656,
-    AttrAI_TankingModifier = 1657,
-    */

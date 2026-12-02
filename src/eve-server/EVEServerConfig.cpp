@@ -66,6 +66,7 @@ EVEServerConfig::EVEServerConfig()
     server.LoadStaticRefinable = false;
     server.StackTrace = false;
     server.DelOnZero = false;
+    server.StressWrecks = false;
 
     // world
     world.chatLogs = false;//N
@@ -313,9 +314,10 @@ EVEServerConfig::EVEServerConfig()
     files.cacheDir = "../server_cache/";
     files.imageDir = "../image_cache/";
     files.marketBotSettings = "../etc/MarketBot.xml";
-    files.StressHtmlPath = "/var/www/html/stresstest.html";
-    files.StressHtmlUrl = "http://localhost/stresstest.html";
+    files.StressHtmlPath = "/var/www/html/stressdata.html";
+    files.StressHtmlUrl = "http://localhost/stressdata.html";
     files.StaticHtmlPath = "/var/www/html/staticdata.html";
+    files.MissionHtmlPath = "/srv/web/missiondata.html";
 
     // net
     net.port = 26000;
@@ -411,6 +413,7 @@ bool EVEServerConfig::ProcessServer(const TiXmlElement* ele) {
     AddValueParser("LoadStaticRefinable",  server.LoadStaticRefinable);
     AddValueParser("StackTrace",           server.StackTrace);
     AddValueParser("DelOnZero",            server.DelOnZero);
+    AddValueParser("StressWrecks",         server.StressWrecks);
 
     const bool result = ParseElementChildren(ele);
 
@@ -435,6 +438,7 @@ bool EVEServerConfig::ProcessServer(const TiXmlElement* ele) {
     RemoveParser("LoadStaticRefinable");
     RemoveParser("StackTrace");
     RemoveParser("DelOnZero");
+    RemoveParser("StressWrecks");
 
     return result;
 }
@@ -761,6 +765,7 @@ bool EVEServerConfig::ProcessFiles(const TiXmlElement* ele) {
     AddValueParser("StressHtmlPath",     files.StressHtmlPath);
     AddValueParser("StressHtmlUrl",      files.StressHtmlUrl);
     AddValueParser("StaticHtmlPath",     files.StaticHtmlPath);
+    AddValueParser("MissionHtmlPath",    files.MissionHtmlPath);
 
     const bool result = ParseElementChildren(ele);
 
@@ -772,6 +777,7 @@ bool EVEServerConfig::ProcessFiles(const TiXmlElement* ele) {
     RemoveParser("StressHtmlPath");
     RemoveParser("StressHtmlUrl");
     RemoveParser("StaticHtmlPath");
+    RemoveParser("MissionHtmlPath");
 
     return result;
 }

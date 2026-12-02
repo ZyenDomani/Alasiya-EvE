@@ -3,6 +3,7 @@
 #include <map>
 #include <vector>
 #include <string>
+#include <EVE_Corp.h>
 
 struct BillboardTerminal {
     uint32_t ballID;         // The physical 3D entity ID in the Destiny universe
@@ -77,7 +78,7 @@ std::string HangarManager::GenerateStationInteriorLayout(Character* pPlayer, uin
 
     // 2. Query the System Master Hive Mind to see if an infestation is active
     SystemManager* pSystemMgr = pPlayer->GetSystemManager();
-    uint32_t activeDroneHives = pSystemMgr->GetAnomalyManager()->CountActiveSignaturesByFaction(factionUnknown);
+    uint32_t activeDroneHives = pSystemMgr->GetAnomalyManager()->CountActiveSignaturesByFaction(Faction::Unknown);
 
     if (activeDroneHives >= 3) {
         // Severe infestation! Roll a chance to corrupt the initial runtime cache load
@@ -101,7 +102,7 @@ std::string HangarManager::GenerateStationInteriorLayout(Character* pPlayer, uin
 
 // Inside your Emulator's Billboard/Bounty data serializing manager
 std::string GetBountyAmountTextOverride(uint32_t solarSystemID, double actualBountyIsk) {
-    uint32_t hiveCount = sAnomalyMgr.CountActiveSignaturesByFaction(solarSystemID, factionUnknown);
+    uint32_t hiveCount = sAnomalyMgr.CountActiveSignaturesByFaction(solarSystemID, Faction::Unknown);
 
     if (hiveCount >= 3) {
         // OVERRIDE: Instead of showing standard ISK numbers, output a severe network failure message
@@ -122,7 +123,7 @@ void SystemGrid::ProcessEnvironmentalWorldSync(uint64_t currentFrame) {
     uint32_t currentSystemID = pSystemMgr->GetSystemID();
 
     // Query your live anomaly manager to verify if a collective infection is active
-    uint32_t activeHiveNodes = pSystemMgr->GetAnomalyManager()->CountActiveSignaturesByFaction(factionUnknown);
+    uint32_t activeHiveNodes = pSystemMgr->GetAnomalyManager()->CountActiveSignaturesByFaction(Faction::Unknown);
 
     if (activeHiveNodes >= 3) {
         // Severe Infestation: Force copy the pre-rendered Borg asset textures into your

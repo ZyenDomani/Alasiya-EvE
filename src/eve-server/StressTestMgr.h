@@ -35,6 +35,13 @@
  *  command handler found in SystemCommands
  */
 
+static const uint32 kBattleFactions[] = {
+    Faction::Caldari,      Faction::Minmatar,   Faction::Amarr,
+    Faction::Gallente,     Faction::Guristas,   Faction::Angel,
+    Faction::Sanshas,      Faction::Serpentis,  Faction::RogueDrone,
+    Faction::Sleeper,      Faction::BloodRaider
+};
+
 class SpaceEntity;
 class SystemManager;
 
@@ -44,40 +51,42 @@ public:
 
     struct Mode {
         enum {
-            Idle     = 0,
-            Orbit    = 1,
-            Swarm    = 2,
-            Warp     = 3,
-            Combat   = 4,
-            Follow   = 5,
-            Random   = 6
+            Invalid  = 0,
+            Idle     = 1,
+            Orbit    = 2,
+            Swarm    = 3,
+            Warp     = 4,
+            Combat   = 5,
+            Follow   = 6,
+            Random   = 7
         };
     };
 
     struct StressGroup {
         std::vector<SpaceEntity*>   entities;           // 24 bytes
-        uint32                      factionID     = 0;  // 4 bytes
-        uint32                      spawnedCount  = 0;  // 4 bytes
-        uint32                      kills         = 0;  // 4 bytes
-        uint32                      losses        = 0;  // 4 bytes
-        uint32                      reinforcements      = 0;  // 4 bytes
-        uint32                      shotsFired    = 0;  // 4 bytes
-        uint32                      missilesFired = 0;  // 4 bytes
-        uint8                       mode          = Mode::Idle; // 1 byte
+        uint32                      factionID      = 0;  // 4 bytes
+        uint32                      spawnedCount   = 0;  // 4 bytes
+        uint32                      reinforcements = 0;  // 4 bytes
+        uint32                      shotsFired     = 0;  // 4 bytes
+        uint32                      missilesFired  = 0;  // 4 bytes
+        int32                       kills          = 0;  // 4 bytes
+        int32                       losses         = 0;  // 4 bytes
+        uint8                       mode           = Mode::Idle; // 1 byte
     };
 
     struct StressFleet {
-        std::map<uint32, StressGroup> groups;               // 48 bytes (keyed by factionID)
-        Vector3d                      anchorPoint = NULL_ORIGIN; // 24 bytes
-        SystemManager*                pSystem     = nullptr;  // 8 bytes
-        Timer                         ttlTimer;                   // 8 bytes
-        int64                         startTime   = 0;        // 8 bytes
-        uint32                        systemID    = 0;        // 4 bytes
-        uint32                        bubbleID    = 0;        // 4 bytes
-        uint32                        cursor      = 0;        // 4 bytes
-        uint8                         mode        = Mode::Idle; // 1 byte
-        bool                          isNPC       = true;     // 1 byte
-        bool                                              reinforce   = true;
+        std::map<uint32, StressGroup> groups;               // 49 bytes (keyed by factionID)
+        Vector3d                      anchorPoint  = NULL_ORIGIN; // 24 bytes
+        SystemManager*                pSystem      = nullptr;    // 8 bytes
+        Timer                         ttlTimer;                  // 8 bytes
+        Timer                         battleTimer;               // 8 bytes
+        int64                         startTime    = 0;          // 8 bytes
+        uint32                        systemID     = 0;          // 4 bytes
+        uint32                        bubbleID     = 0;          // 4 bytes
+        uint32                        cursor       = 0;          // 4 bytes
+        uint8                         mode         = Mode::Idle; // 1 byte
+        bool                          isNPC        = true;       // 1 byte
+        bool                          reinforce    = true;       // 1 byte
     };
 
     // default c'tor
@@ -95,10 +104,14 @@ public:
 
     void Process();
 
-    void Spawn(SystemManager* pSystem, SystemBubble* pBubble, uint16 count=100,
-               uint32 factionID=factionUnknown, uint16 spread=1000);
+    void Spawn(SystemManager* pSystem, SystemBubble* pBubble, uint8 count, uint32 factionID);
+
+    void Battle(SystemManager* pSystem, SystemBubble* pBubble, uint8 fleets=3, uint8 ships=30);
 
     void SetMode(uint32 bubbleID, uint8 mode, SpaceEntity* pAnchorSE = nullptr);
+    uint8 GetMode(uint32 bubbleID);
+
+    void SetTTL(uint32 time);
 
     void ClearAll();
     void ClearFleet(StressFleet& fleet);
@@ -107,6 +120,8 @@ public:
     void Status(Client* pClient);
 
     bool HasActiveFleet()       { return !m_fleets.empty(); }
+
+    SpaceEntity* GetEnemyTarget(uint32 bubbleID, uint32 myFactionID) const;
 
     void RecordShot(SpaceEntity* pShooter) {
         if (m_fleets.empty() || pShooter == nullptr || pShooter->SysBubble() == nullptr)

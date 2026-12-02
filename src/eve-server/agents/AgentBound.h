@@ -49,8 +49,8 @@ protected:
     Dispatcher* m_dispatch;    //we own this
 
 private:
-    PyTuple* GetMissionObjectives(Client* pClient, MissionOffer& offer);
-    PyDict* GetMissionObjectiveInfo(Client* pClient, MissionOffer& offer);
+    PyTuple* GetMissionObjectives(Client* pClient, Mission::Offer& offer);
+    PyDict* GetMissionObjectiveInfo(Client* pClient, Mission::Offer& offer);
 
     bool m_showObjectives;      // used to show objectives on right-hand pane when no args are sent
 };

@@ -477,7 +477,7 @@ void ManagerDB::GetGroupTypeIDs(uint8 shipClass, uint16 groupID, uint32 factionI
 
     // there are unused types in the data for these...just sayin
     switch (factionID) {
-        case factionAngel: {  //  Cyber
+        case Faction::Angel: {  //  Cyber
             if ((shipClass == 2) or (shipClass == 5) or (shipClass == 16) or (shipClass == 19)) { // 2 = adv frig, 5 = adv cruiser, 16 = adv frig, 19 = adv cruiser
                 name = "AND typeName LIKE '%Arch%'";
                 name = "AND typeName NOT LIKE '%Cyber%'";
@@ -486,14 +486,14 @@ void ManagerDB::GetGroupTypeIDs(uint8 shipClass, uint16 groupID, uint32 factionI
                 name = "AND typeName NOT LIKE '%Cyber%'";
             }
         } break;
-        case factionBloodRaider: {
+        case Faction::BloodRaider: {
             if ((shipClass == 2) or (shipClass == 5) or (shipClass == 16) or (shipClass == 19)) {
                 name = "AND typeName LIKE '%Elder%'";
             } else if ((shipClass == 1) or (shipClass == 4) or (shipClass == 15) or (shipClass == 18)) {
                 name = "AND typeName NOT LIKE '%Elder%'";
             }
         } break;
-        case factionGuristas: {   //Outlaw
+        case Faction::Guristas: {   //Outlaw
             if ((shipClass == 2) or (shipClass == 5) or (shipClass == 16) or (shipClass == 19)) {
                 name = "AND typeName LIKE '%Dire%'";
                 name = "AND typeName NOT LIKE '%Outlaw%'";
@@ -502,14 +502,14 @@ void ManagerDB::GetGroupTypeIDs(uint8 shipClass, uint16 groupID, uint32 factionI
                 name = "AND typeName NOT LIKE '%Outlaw%'";
             }
         } break;
-        case factionSanshas: {
+        case Faction::Sanshas: {
             if ((shipClass == 2) or (shipClass == 5) or (shipClass == 16) or (shipClass == 19)) {
                 name = "AND typeName LIKE '%Loyal%'";
             } else if ((shipClass == 1) or (shipClass == 4) or (shipClass == 15) or (shipClass == 18)) {
                 name = "AND typeName NOT LIKE '%Loyal%'";
             }
         } break;
-        case factionSerpentis: {   //Crook
+        case Faction::Serpentis: {   //Crook
             if ((shipClass == 2) or (shipClass == 5) or (shipClass == 16) or (shipClass == 19)) {
                 name = "AND typeName LIKE '%Guardian%'";
                 name = "AND typeName NOT LIKE '%Crook%'";
@@ -518,7 +518,7 @@ void ManagerDB::GetGroupTypeIDs(uint8 shipClass, uint16 groupID, uint32 factionI
                 name = "AND typeName NOT LIKE '%Crook%'";
             }
         } break;
-        case factionUnknown: {
+        case Faction::Unknown: {
             if ((shipClass == 2) or (shipClass == 5) or (shipClass == 16) or (shipClass == 19)) {
                 name = "AND typeName LIKE '%Strain%'";
             } else if ((shipClass == 1) or (shipClass == 4) or (shipClass == 15) or (shipClass == 18)) {

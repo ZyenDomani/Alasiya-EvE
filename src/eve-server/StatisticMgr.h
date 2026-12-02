@@ -29,7 +29,8 @@ namespace Stat {
         shipsSalvaged   = 7,
         probesLaunched  = 8,
         sitesScanned    = 9,
-        ramJobs         = 10
+        ramJobs         = 10,
+        npcMissiles     = 11
     };
 }
 

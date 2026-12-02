@@ -227,9 +227,8 @@ void SystemBubble::Add(SpaceEntity* pSE) {
             cur.second->GetAI()->SendGFX(pClient);
         // and npcs, if any
         for (auto &cur : m_npcs) {
-            cur.second->GetAI()->SendGFX(pClient);
             // also, notify all active rats in this bubble
-            cur.second->GetAI()->ShipArrived(pClient);
+            cur.second->GetAI()->ShipArrived(pClient);  // this also sends active gfx
         }
     } else {
         // do we need to check bubble types here?
@@ -370,9 +369,10 @@ void SystemBubble::SetBelt(InventoryItemRef itemRef) {
     }
 }
 
-void SystemBubble::SetGate(uint32 gateID) {
+void SystemBubble::SetGate(SpaceEntity* pGateSE) {
+    m_gateSE = pGateSE;
     m_type = Bubble::Type::Gate;
-    sBubbleMgr.AddSpawnID(m_bubbleID, gateID);
+    sBubbleMgr.AddSpawnID(m_bubbleID, pGateSE->GetID());
 }
 
 SpaceEntity* const SystemBubble::GetEntity(uint32 entityID) const {
@@ -386,16 +386,18 @@ SpaceEntity* const SystemBubble::GetEntity(uint32 entityID) const {
     return nullptr;
 }
 
+// not used
 void SystemBubble::AddNPC(NPC* pNPC) {
-    m_npcs[pNPC->GetID()] = pNPC;
+    m_npcs.emplace(pNPC->GetID(), pNPC);
 }
 
+// not used
 void SystemBubble::RemoveNPC(NPC* pNPC) {
     m_npcs.erase(pNPC->GetID());
 }
 
 void SystemBubble::AddActiveModule(ActiveModule* pMod) {
-    m_activeModules[pMod->itemID()] = pMod;
+    m_activeModules.emplace(pMod->itemID(), pMod);
 }
 
 void SystemBubble::RemoveActiveModule(ActiveModule* pMod) {
@@ -452,10 +454,6 @@ void SystemBubble::GetPlayers(std::vector<Client*> &into) const {
 }
 
 void SystemBubble::GetNPCs(std::vector<NPC*> &into) const {
-    /* updated to send ONLY players to the following:         -allan 14Feb15
-     *    NPCAI::Process()             --for npc targeting
-     *    SpawnEntry::Process()           --for npc spawning
-     */
     into.clear();
     if (m_npcs.empty())
         return;
@@ -465,10 +463,6 @@ void SystemBubble::GetNPCs(std::vector<NPC*> &into) const {
 }
 
 void SystemBubble::GetDrones(std::vector<DroneSE*> &into) const {
-    /* updated to send ONLY players to the following:         -allan 14Feb15
-     *    NPCAI::Process()             --for npc targeting
-     *    SpawnEntry::Process()           --for npc spawning
-     */
     into.clear();
     if (m_drones.empty())
         return;
@@ -479,16 +473,20 @@ void SystemBubble::GetDrones(std::vector<DroneSE*> &into) const {
 
 SpaceEntity* SystemBubble::GetRandomEntity() {
     // this is used for idle npc's as a orbit target while waiting for something to pewpew
-    if (m_dynamicEntities.empty())
-        return nullptr;
-
     for (auto &cur : m_dynamicEntities) {
         if (cur.second->IsWreckSE())
             return cur.second;
         if (cur.second->IsObjectEntity())
             return cur.second;
     }
-    return nullptr;
+
+    if (m_npcs.empty())
+        return nullptr;
+
+    auto itr = m_npcs.begin();
+    std::advance(itr, MakeRandomUInt(0, static_cast<uint32>(m_npcs.size() - 1)));
+    return itr->second;
+
 }
 
 uint32 SystemBubble::GetSystemID() {
@@ -625,7 +623,7 @@ void SystemBubble::SendAddBalls(SpaceEntity* to_who) {
             //if (cur.second->GetMoveData()->IsCloaked())
             //    continue;
         if (!cur.second->IsMissileSE() or !cur.second->IsFieldSE())
-            addballs.damageDict[cur.first] = cur.second->MakeDamageState();
+            addballs.damageDict.emplace(cur.first, cur.second->MakeDamageState());
         addballs.slims->AddItem(new PyObject("foo.SlimItem", cur.second->MakeSlimItem()));
         cur.second->EncodeStateData(*destinyBuffer);
     }
@@ -728,7 +726,7 @@ void SystemBubble::AddBallExclusive(SpaceEntity* pSE) {
     addballs.state = new PyBuffer(&destinyBuffer);
     //SafeDelete(destinyBuffer);
     //encode damage state
-    addballs.damageDict[ pSE->GetID() ] = pSE->MakeDamageState();
+    addballs.damageDict.emplace(pSE->GetID(), pSE->MakeDamageState());
     //encode SlimItem
     addballs.slims = new PyList();
     addballs.slims->AddItem(new PyObject("foo.SlimItem", pSE->MakeSlimItem()));
@@ -741,7 +739,7 @@ void SystemBubble::AddBallExclusive(SpaceEntity* pSE) {
         Destiny::DumpUpdate(DESTINY__BALL_DECODE, &(addballs.state->content())[0], (uint32)addballs.state->content().size());
     //bubblecast the update
     PyTuple* t = addballs.Encode();
-    BubblecastDestinyUpdateExclusive(&t, "Single AddBall update", pSE);
+    BubblecastUpdateExclusive(&t, "Single AddBall update", pSE);
     PySafeDecRef(t);
 }
 
@@ -772,7 +770,7 @@ void SystemBubble::RemoveBall(SpaceEntity *pSE) {
         removeball.Dump(DESTINY__BALL_DUMP, "    ");
 
     PyTuple *tmp = removeball.Encode();
-    BubblecastDestinyUpdate(&tmp, "RemoveBall");
+    BubblecastUpdate(&tmp, "RemoveBall");
     PySafeDecRef(tmp);
 }
 
@@ -788,7 +786,7 @@ void SystemBubble::RemoveBallExclusive(SpaceEntity *pSE) {
         removeball.Dump(DESTINY__BALL_DUMP, "    ");
 
     PyTuple *tmp = removeball.Encode();
-    BubblecastDestinyUpdateExclusive(&tmp, "RemoveBall", pSE);
+    BubblecastUpdateExclusive(&tmp, "RemoveBall", pSE);
     PySafeDecRef(tmp);
 }
 
@@ -988,21 +986,21 @@ void SystemBubble::MarkBubble(const Vector3d& position, std::string& name, std::
 }
 
 
-void SystemBubble::BubblecastDestinyUpdate(std::vector<PyTuple *> &updates, const char *desc) const {
+void SystemBubble::BubblecastUpdate(std::vector<PyTuple *> &updates, const char *desc) const {
     for (std::vector<PyTuple *>::iterator cur = updates.begin(); cur != updates.end(); cur++)
-        BubblecastDestinyUpdate(&(*cur), desc);
+        BubblecastUpdate(&(*cur), desc);
 
     updates.clear();
 }
 
-void SystemBubble::BubblecastDestinyEvent(std::vector<PyTuple *> &events, const char *desc) const {
+void SystemBubble::BubblecastEvent(std::vector<PyTuple *> &events, const char *desc) const {
     for (std::vector<PyTuple *>::iterator cur = events.begin(); cur != events.end(); cur++)
-        BubblecastDestinyEvent(&(*cur), desc);
+        BubblecastEvent(&(*cur), desc);
 
     events.clear();
 }
 
-void SystemBubble::BubblecastDestinyUpdate(PyTuple** payload, const char* desc) const {
+void SystemBubble::BubblecastUpdate(PyTuple** payload, const char* desc) const {
     if (is_log_enabled(BUBBLE__CAST_DUMP))
         (*payload)->Dump(BUBBLE__CAST_DUMP, "    ");
     for (auto &cur : m_players) {
@@ -1011,7 +1009,7 @@ void SystemBubble::BubblecastDestinyUpdate(PyTuple** payload, const char* desc) 
     }
 }
 
-void SystemBubble::BubblecastDestinyUpdateExclusive(PyTuple** payload, const char* desc, SpaceEntity* pSE) const {
+void SystemBubble::BubblecastUpdateExclusive(PyTuple** payload, const char* desc, SpaceEntity* pSE) const {
     for (auto &cur : m_players) {
         // Only queue a Destiny update for this bubble if the current SpaceEntity is not 'pSE':
         // (this is an update to all client objects in the bubble EXCLUDING 'pSE')
@@ -1022,7 +1020,7 @@ void SystemBubble::BubblecastDestinyUpdateExclusive(PyTuple** payload, const cha
     }
 }
 
-void SystemBubble::BubblecastDestinyEvent(PyTuple** payload, const char* desc) const {
+void SystemBubble::BubblecastEvent(PyTuple** payload, const char* desc) const {
     if (is_log_enabled(BUBBLE__CAST_DUMP))
         (*payload)->Dump(BUBBLE__CAST_DUMP, "    ");
     for (auto &cur : m_players) {

@@ -1757,7 +1757,7 @@ bool Client::ContainsTypeQty(uint16 typeID, uint32 qty) const
     return false;
 }
 
-bool Client::IsMissionComplete(MissionOffer& data)
+bool Client::IsMissionComplete(Mission::Offer& data)
 {
     // dont know all the stipulations of "completion" yet, but skeleton code for starters...
     switch (data.typeID) {

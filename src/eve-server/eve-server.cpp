@@ -35,6 +35,7 @@
 #include "EVEServerConfig.h"
 #include "NetService.h"
 #include "LiveUpdateDB.h"
+#include "StressTestMgr.h"
 // data managers
 #include "StaticDataMgr.h"
 #include "StatisticMgr.h"
@@ -1043,6 +1044,8 @@ int main( int argc, char* argv[] )
     /* stop Image Server */
     sImageServer.Stop();
     sLog.Warning("   ServerShutdown", "Image Server stopped." );
+    /* Stop StressTest, if enabled */
+    sStressTest.ClearAll();
     /* Close the MarketMgr */
     sMktMgr.Close();
     /* Close the LiveUpdateDB service */

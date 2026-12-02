@@ -837,7 +837,7 @@ void ActiveModule::DeactivateCycle(bool abortCycle/*false*/)
             if (IsSuccess()) {
                 _log(MODULE__DEBUG, "%s - DeactivateCycle() - Salvage successful.  deleting target %s.", m_modRef->name(), m_targetSE->GetName());
                 m_targMgr->RemoveTarget(m_targetSE);
-                //m_targMgr->OnTarget(m_targetSE, TargMgr::Mode::Lost, TargMgr::Msg::Destroyed);
+                //m_targMgr->OnTarget(m_targetSE, TargetManager::Mode::Lost, TargetManager::Msg::Destroyed);
                 // just in case other modules are targeting this object, let them know it was destroyed.
                 if (m_targetSE->TargetMgr() != nullptr) {
                     m_targetSE->TargetMgr()->RemoveTargetModule(this);
@@ -1288,7 +1288,7 @@ void ActiveModule::SendGFX(bool abortCycle/*false*/, Client* pClient/*nullptr*/)
                 m_modRef->name(), m_shipRef->name(), sDataMgr.GetFlagName(m_modRef->flag()), GetModuleStateName(m_ModuleState));
     }
 
-    int32 cycleTime(-1);
+    int32 cycleTime = -1;
     if (HasAttribute(AttrDuration)) {
         cycleTime = (start ? GetAttribute(AttrDuration).get_int() : 0);
     } else if (HasAttribute(AttrSpeed)) {
@@ -1296,7 +1296,7 @@ void ActiveModule::SendGFX(bool abortCycle/*false*/, Client* pClient/*nullptr*/)
     }
 
     // modules send their actual start time, even when !start
-    // exceptions are missiles and turrets
+    // exceptions are missiles and turrets  -are we sure on this?
     bool useStartTime = true;
     switch (m_effectID) {
         case EvE::GFXID::projectileFired:
@@ -1307,7 +1307,7 @@ void ActiveModule::SendGFX(bool abortCycle/*false*/, Client* pClient/*nullptr*/)
 
     std::string guidStr = sFxDataMgr.GetEffectGuid(m_effectID);
 
-    uint16 chgTypeID(((m_chargeRef.get() != nullptr) ? m_chargeRef->typeID() : 0));
+    uint16 chgTypeID = ((m_chargeRef.get() != nullptr) ? m_chargeRef->typeID() : 0);
 
     m_sysMgr->SendGFX14(m_shipRef->GetPilot()->GetShipSE(),
                 m_modRef->itemID(),
@@ -1327,7 +1327,7 @@ void ActiveModule::SendGFX(bool abortCycle/*false*/, Client* pClient/*nullptr*/)
                 cycleTime,      // duration in ms
                 m_repeat,       // repeat
                 (useStartTime ? m_startTime : 0),
-                m_modRef->GetAttribute(AttrGfxTurretID).get_uint32(),
+                m_modRef->GetAttribute(AttrGfxTurretID).get_int(),
                 pClient);
 }
 
@@ -1336,7 +1336,7 @@ void ActiveModule::SendShipEffect(bool start/*false*/, bool abortCycle/*false*/)
     SendGFX(abortCycle);
 
     // Create Module Button Fx
-    uint16 chgTypeID(((m_chargeRef.get() != nullptr) ? m_chargeRef->typeID() : 0));
+    uint16 chgTypeID = ((m_chargeRef.get() != nullptr) ? m_chargeRef->typeID() : 0);
 
     GodmaEnvironment ge;
         ge.selfID = m_modRef->itemID();         //ENV_IDX_SELF = 0
@@ -1356,7 +1356,7 @@ void ActiveModule::SendShipEffect(bool start/*false*/, bool abortCycle/*false*/)
         ge.subLoc = PyStatic.NewNone();         //ENV_IDX_OTHER = 4
     }
 
-    int32 cycleTime(-1);
+    int32 cycleTime = -1;
     if (HasAttribute(AttrDuration)) {
         cycleTime = (start ? GetAttribute(AttrDuration).get_int() : 0);
     } else if (HasAttribute(AttrSpeed)) {
@@ -1455,7 +1455,7 @@ void ActiveModule::SendShipEffect(bool start/*false*/, bool abortCycle/*false*/)
     if  (m_bubble == nullptr) {
         m_shipRef->GetPilot()->QueueDestinyEvent(&tuple);
     } else {
-        m_bubble->BubblecastDestinyEvent(&tuple, "DestinyEvent");
+        m_bubble->BubblecastEvent(&tuple, "DestinyEvent");
     }
 }
 /*
@@ -1532,6 +1532,27 @@ void ActiveModule::LaunchMissile()
 
     // Reduce ammo charge by 1 unit:
     ConsumeCharge();
+    /*  this also should send a missile packet as below:
+     *                  [PyTuple 2 items]
+     *                    [PyInt 62665]
+     *                    [PyTuple 2 items]
+     *                      [PyString "OnSpecialFX"]
+     *                      [PyTuple 14 items]
+     *                        [PyIntegerVar 1005885567714]
+     *                        [PyIntegerVar 1005885547063]
+     *                        [PyInt 16519]
+     *                        [PyIntegerVar 9000000000001190097]
+     *                        [PyInt 203]
+     *                        [PyList 0 items]
+     *                        [PyString "effects.MissileDeployment"]
+     *                        [PyBool True]
+     *                        [PyInt 1]
+     *                        [PyInt 1]
+     *                        [PyFloat 10454.4]
+     *                        [PyInt 1000]
+     *                        [PyIntegerVar 129756561168874672]
+     *                        [PyNone]
+     */
 }
 
 void ActiveModule::LaunchProbe()

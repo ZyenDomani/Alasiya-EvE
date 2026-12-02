@@ -22,7 +22,7 @@
     ------------------------------------------------------------------------------------
     Author:        Zhur
     Rewrite:    Allan
-    AI Version: 1.61
+    AI Version: 1.85
     */
 
 /** @todo  ai update ideas
@@ -56,20 +56,21 @@
 
 #include "../../eve-common/EVE_Damage.h"
 
-#include "Client.h"
+#include "../Client.h"
+#include "../StatisticMgr.h"
+#include "../StressTestMgr.h"
 #include "effects/EffectsDataMgr.h"
 #include "effects/EffectsProcessor.h"
 #include "inventory/AttributeEnum.h"
 #include "npc/NPC.h"
 #include "npc/NPCAI.h"
-#include "Drone.h"
+#include "npc/Drone.h"
 #include "ship/Missile.h"
 #include "ship/Ship.h"
 #include "ship/modules/TurretMath.h"
 #include "system/Damage.h"
 #include "system/SystemBubble.h"
-#include <system/BallPark.h>
-#include <StatisticMgr.h>
+#include "system/BallPark.h"
 
 NPCAI::NPCAI(NPC* mySE)
 : myNPC(mySE),
@@ -81,10 +82,8 @@ NPCAI::NPCAI(NPC* mySE)
   m_useTargSwitching(false),
   m_size(NPC::Size::None),
   m_state(NPCAI::State::Idle),
-  m_action(NPCAI::Action::Idle),
-  m_maxLockedTargets(0),
+  m_maxLockedTargets(-1),
   m_effectID(0),
-  m_turretID(0),
   m_actionSpeed(-1),
   m_attackSpeed(-1),
   m_armorRepairDuration(-1),
@@ -94,22 +93,14 @@ NPCAI::NPCAI(NPC* mySE)
   m_missileLaunchSpeed(-1),
   m_maxSpeed(0),
   m_cruiseSpeed(0),
-  m_missileTypeID(0),
+  m_chargeID(0),
+  m_turretID(0),
+  m_missileID(0),
   m_sigRadModifier(6.0f),
-  m_sightRange(0),
-  m_attackRange(0),
-  m_chaseRange(0),
-  m_optimalRange(0),
-  m_falloffDistance(0),
-  m_flyRange(0),
-  m_sightRangeSq(0.0),
-  m_attackRangeSq(0.0),
-  m_chaseRangeSq(0.0),
-  m_optimalRangeSq(0.0),
-  m_falloffDistanceSq(0.0),
+  m_flyRange(0.0),
   m_flyRangeSq(0.0),
+  m_missileRange(0.0),
   m_actionTime(0),
-  m_attackTime(0),
   m_chaseTimeEnd(0),
   m_switchTargChance(0.0f),
   m_trackingSpeed(0.0f),
@@ -128,147 +119,98 @@ NPCAI::NPCAI(NPC* mySE)
   m_retargetTimer(0),
   m_homePoint(NULL_ORIGIN)
 {
+    assert(myNPC != nullptr);
     assert(m_self.get() != nullptr);
 }
 
 void NPCAI::Init() {
-    // set basic ship data
-    m_turretID = m_self->GetAttribute(AttrGfxTurretID).get_uint32();
+    // speeds
+    m_maxSpeed = m_self->GetAttribute(AttrMaxVelocity).get_uint32();    // absolute
+    m_cruiseSpeed = m_self->GetAttribute(AttrEntityCruiseSpeed).get_uint32();   // ship speed when not chasing target
+    // this is just for turrets and only used by ToHit math
+    m_trackingSpeed = m_self->GetAttribute(AttrTrackingSpeed).get_float();  //rad/sec
+	// time between turret shots, in ms
     m_attackSpeed = m_self->GetAttribute(AttrSpeed).get_int();
 
-    if (m_self->HasAttribute(AttrEntityMissileTypeID)) {
-        m_missileTypeID = m_self->GetAttribute(AttrEntityMissileTypeID).get_int16();
-        m_missileLaunchSpeed = m_self->GetAttribute(AttrMissileLaunchDuration).get_int();
-    }
     if (m_self->HasAttribute(AttrEntityDefenderChance)) {
         m_defenderChance = m_self->GetAttribute(AttrEntityDefenderChance).get_float();
         m_defenderChance += sConfig.npc.DefenderMissileChance;
+    }
+    if (m_self->HasAttribute(AttrEntityMissileTypeID)) {
+        m_missileID = m_self->GetAttribute(AttrEntityMissileTypeID).get_int16();
+        m_missileLaunchSpeed = m_self->GetAttribute(AttrMissileLaunchDuration).get_int();
+        // if they have missiles at all, then there is a slight chance for defenders.  15% default
+        if (m_defenderChance < 0.1f)
+            m_defenderChance = sConfig.npc.DefenderMissileChance;
+        // check for missile boats and load their specific data here.  run check later for ?? = 0 to fill out others
     }
     if (m_self->HasAttribute(AttrEntityAttackDelayMin)) {
         m_attackDelayMin = m_self->GetAttribute(AttrEntityAttackDelayMin).get_int();
         m_attackDelayMax = m_self->GetAttribute(AttrEntityAttackDelayMax).get_int();
     }
-
-    //NOTE:  they are not all lazors...
-    switch (myNPC->GetWarFactionID()) {
-        case factionCaldari:
-        case factionBloodRaider:
-        case factionSanshas:
-        case factionAmarr:
-        case factionCONCORD:    	// testing.  these do omni
-        case factionSleeper:    	// testing.  these do omni
-        case factionThukker:    	// testing.  these do exp/therm
-        case factionSociety:    	// SoCT   testing.  these do exp/therm
-        case factionKhanid:
-        case factionUnknown: {  	// rogue drones (will be moved to their own class)
-            // lasers;  mostly thermal and em damage
-            m_effectID = EvE::GFXID::targetAttack;
-        } break;
-        case factionAngel:
-        case factionSerpentis:
-        case factionSyndicate:
-        case factionMordusLegion: 	// testing.  these do kin/therm
-        case factionGuristas:    	// testing.  these do kin/therm
-        case factionGallente:     	// testing.  these do kin/therm
-        case factionSistersOfEVE: {
-            // projectiles (hybrid, railgun, cannon);  mostly kinetic and explosive damage
-            m_effectID = EvE::GFXID::projectileFiredForEntities;
-        } break;
-        case factionAmmatar:
-        case factionMinmatar:
-        case factionJove:{
-            // projectiles;  mostly kinetic and explosive damage
-            m_effectID = EvE::GFXID::projectileFired;
-        } break;
-
-        case factionORE:        	// non-aggressive gallente faction
-        case factionInterBus: {  	// non-aggressive
-            m_effectID = 0;
-        } break;
-    }
-
-    if (is_log_enabled(NPC__INFO))
-        _log(NPC__INFO, "%s(%u): default effect is %s(%u) for %s using turretID: %u.", \
-            m_self->name(), m_self->itemID(), sFxDataMgr.GetEffectName(m_effectID).c_str(), \
-            m_effectID, sDataMgr.GetFactionName(myNPC->GetWarFactionID()).c_str(), m_turretID);
-
     if (sConfig.npc.UseDamageMultiplier)
         m_damageMultiplier = m_self->GetAttribute(AttrDamageMultiplier).get_float();
 
-    // speeds
-    m_maxSpeed = m_self->GetAttribute(AttrMaxVelocity).get_uint32();	// absolute
-    m_cruiseSpeed = m_self->GetAttribute(AttrEntityCruiseSpeed).get_uint32();   // ship speed when not chasing target
-    m_trackingSpeed = m_self->GetAttribute(AttrTrackingSpeed).get_float();  //rad/sec
-
     // sizes
-    if (EvE::icontains(m_self->type().groupName(), "Frigate")) {
-        m_size = NPC::Size::Frigate;
-    } else if (EvE::icontains(m_self->type().groupName(), "Destroyer")) {
-        m_size = NPC::Size::Destroyer;
-    } else if (EvE::icontains(m_self->type().groupName(), "Cruiser")) {
-        m_size = NPC::Size::Cruiser;
-    } else if (EvE::icontains(m_self->type().groupName(), "BattleCruiser")) {
-        m_size = NPC::Size::BCruiser;
-    } else if (EvE::icontains(m_self->type().groupName(), "BattleShip")) {
-        m_size = NPC::Size::BShip;
-    } else if (EvE::icontains(m_self->type().groupName(), "Hauler")) {
+	const std::string& grpName = m_self->type().groupName();
+    if (EvE::icontains(grpName, "Hauler") or EvE::icontains(grpName, "Industrial")) {
         m_size = NPC::Size::Indy;
-    } else if (EvE::icontains(m_self->type().groupName(), "Officer")
-            or EvE::icontains(m_self->type().groupName(), "Other")) {
-        // 'Officer' have different sizes and 'Other' are special ships for missions
-        float radius = m_self->radius();
+    } else if (EvE::icontains(grpName, "Capital")
+            or EvE::icontains(grpName, "Dreadnought")
+            or EvE::icontains(grpName, "Carrier")
+            or EvE::icontains(grpName, "Supercarrier")
+            or EvE::icontains(grpName, "Mothership")
+            or EvE::icontains(grpName, "Titan")) {
+        m_size = NPC::Size::Capital;
+    } else if (EvE::icontains(grpName, "Swarm")) {
+        m_size = NPC::Size::Swarm;
+    } else if (EvE::icontains(grpName, "Frigate")) {
+        m_size = NPC::Size::Frigate;
+    } else if (EvE::icontains(grpName, "Destroyer")) {
+        m_size = NPC::Size::Destroyer;
+    } else if (EvE::icontains(grpName, "Cruiser")) {
+        m_size = NPC::Size::Cruiser;
+    } else if (EvE::icontains(grpName, "BattleCruiser")) {
+        m_size = NPC::Size::BCruiser;
+    } else if (EvE::icontains(grpName, "BattleShip")) {
+        m_size = NPC::Size::BShip;
+    } else {
+        // Radius fallback for Officer / Other / Rogue Drone / Sleeper / Mission hulls
         // d31,d45,dn50,dn150,d250,dn350
+        const float radius = m_self->radius();
         if (radius < 55.0f) {
             m_size = NPC::Size::Frigate;
-        } else if (radius < 170.0f) {	// check this...may be too large
+        } else if (radius < 170.0f) {
             m_size = NPC::Size::Destroyer;
         } else if (radius < 270.0f) {
             m_size = NPC::Size::Cruiser;
         } else if (radius < 350.0f) {
             m_size = NPC::Size::BCruiser;
-        } else { // 350+
+        } else if (radius < 1000.0f) {
             m_size = NPC::Size::BShip;
+        } else {
+            m_size = NPC::Size::Capital;
         }
-    } else {
-        // not sure what to do here.
-    	_log(NPC__WARNING, "%s(%u):  %s(ID %u) - no match found in 'icontains' test ", \
-                m_self->name(), m_self->itemID(), m_self->type().groupName().c_str(), m_self->groupID());
     }
 
-    //TODO:  should these be calculated on the fly for active module fx that would alter tracking?
-    // NOTE:  between both maxRange and Falloff, there are 5587 db rows.  i have not filtered it further
-    // this is based on 'weapon type' for optimal ranges,
-    m_optimalRange = m_self->GetAttribute(AttrMaxRange).get_double();  // no distance penality
-    if (m_optimalRange < 100.0) {
-        // this should not hit for most npcs
-        _log(NPC__WARNING, "%s(%u):  no data for AttrMaxRange.", m_self->name(), m_self->itemID());
-        m_optimalRange = m_size * 18;
-    }
-    // distance beyond optimal at which damage is halved, also based on 'weapon type'
-    m_falloffDistance = m_self->GetAttribute(AttrFalloff).get_double(); //optimal + falloff = 50%, optimal + 2falloff = ~6%
-    if (m_falloffDistance < 100.0) {
-        // this should not hit for most npcs
-        _log(NPC__WARNING, "%s(%u):  no data for AttrFalloff.", m_self->name(), m_self->itemID());
-        m_falloffDistance = m_size * 80;
-    }
-    // distance npc will start shooting target.   default: optimal + falloff
-    m_attackRange = m_optimalRange + m_falloffDistance;
-    // distance npc will activate mwd/ab.  default: attack + falloff
-    m_chaseRange = m_attackRange + EvE::max(1500.0, m_falloffDistance);
-    //AttrOrbitRange and AttrEntityFlyRange are empty for npc
-    m_flyRange = EvE::max(500.0, m_optimalRange * 0.75);
-    // set max sensor range based on above distances.  this is also target range...if they can see you, they can target you.
-    // there is chance npc will wander closer to objects in sensor range
-    m_sightRange = m_chaseRange + m_optimalRange;
-    // maybe add "m_targetRange" later?  can see ship but outside targetrange...move in for better look?
+    // these are now calculated on the fly for active module fx that would alter tracking
+    const double baseOpt = m_self->GetAttribute(AttrMaxRange).get_float();
+    const double baseFall = m_self->GetAttribute(AttrFalloff).get_float();
+    const double dbFly = m_self->GetAttribute(AttrEntityFlyRange).get_float();
 
-    // distance checks and corrections.  these should never hit now
-    if (m_attackRange < 1000)
-        m_attackRange = m_size * 10;
-    if (m_attackRange > m_sightRange)
-        m_sightRange = m_attackRange * 2;
-    if (m_attackRange > m_chaseRange)
-        m_chaseRange = m_attackRange + m_falloffDistance;
+    // If pure missile hull (maxRange == 0 and has missileTypeID), cache missile flight range
+    if (baseOpt <= 0.0 && m_missileID > 0) {
+        const ItemType* iType = sItemFactory.GetType(m_missileID);
+        if (iType != nullptr) {
+            const double vel  = iType->GetAttribute(AttrMaxVelocity).get_float();
+            const double time = iType->GetAttribute(AttrExplosionDelay).get_float() * 0.001;
+            m_missileRange = vel * time;
+        }
+    }
+
+    const double initAttack = (m_missileRange > 0.0) ? (m_missileRange * 0.85) : (baseOpt + baseFall);
+    m_flyRange   = (initAttack > 0.0 && dbFly > 0.0) ? std::min(dbFly, initAttack * 0.95) : dbFly;
+    m_flyRangeSq = m_flyRange * m_flyRange;
 
     // check for elite npcs and adjust (lower) sigRadMod accordingly
     std::string name = m_self->name();
@@ -277,28 +219,23 @@ void NPCAI::Init() {
     or  EvE::icontains(name, "Guardian") or EvE::icontains(name, "Divine")
     or  EvE::icontains(name, "Taibu") or EvE::icontains(name, "Elite")
     or  EvE::icontains(name, "Chief")) {
-        m_sigRadModifier = 2.5f;
+        m_sigRadModifier = 3.5f;
     }
-    //  check into entityStrength(542)   504 entries
-    // 542 - A relative strength that indicates how powerful this NPC entity is in combat
 
     // ship targets
-
-    if ((m_attackSpeed < 1) and !m_self->HasAttribute(AttrEntityMissileTypeID)) {
+    if ((m_attackSpeed < 1) and (m_missileLaunchSpeed < 1)) {
         //NOTE:  these are passive npcs
         if (is_log_enabled(NPC__INFO))
             _log(NPC__INFO, "%s(%u): setting to passive.", myNPC->GetName(), myNPC->GetID());
         // set map in bubble for passives to have escort guard them?   maybe later with more advanced AI
         m_state = NPCAI::State::Passive;
-        m_action = NPCAI::Action::Passive;
         m_maxLockedTargets = 0;
-        //m_maxSpeed = m_cruiseSpeed;     // most of these are max > 1k
         m_flyRange /= 10;             // these are all set to 200k
     } else if (m_self->HasAttribute(AttrMaxLockedTargets)) {
         m_maxLockedTargets = m_self->GetAttribute(AttrMaxLockedTargets).get_int8();
     } else {
         //m_self->GetAttribute(AttrMaxAttackTargets).get_uint32()     most npc have no data here.  use <size>+1
-        m_maxLockedTargets = m_size + 1;
+        m_maxLockedTargets =  std::min<int32>(10, (m_size / 50) + 2);
     }
 
     // repper cycle time
@@ -327,6 +264,16 @@ void NPCAI::Init() {
         m_shieldBoosterDelayChance = m_self->GetAttribute(AttrEntityShieldBoostDelayChanceLarge).get_float();
     }
 
+    if (m_self->HasAttribute(AttrEntityChaseMaxDelayChance)) {
+        m_chaseDelayChance = m_self->GetAttribute(AttrEntityChaseMaxDelayChance).get_float();
+        m_chaseDelayMs = m_self->GetAttribute(AttrEntityChaseMaxDelay).get_int();
+    }
+
+    if (m_self->HasAttribute(AttrEntityChaseMaxDurationChance)) {
+        m_chaseDurationChance = m_self->GetAttribute(AttrEntityChaseMaxDurationChance).get_float();
+        m_chaseDurationMs = m_self->GetAttribute(AttrEntityChaseMaxDuration).get_int();
+    }
+
     //AttrEntityReactionFactor = 466,  //The chance of an entity attacking the same target as its group members.  2702 entries
 
     // advanced AI variables - only used by sleepers on live.  will update advanced npcs to use these also
@@ -343,30 +290,647 @@ void NPCAI::Init() {
 
     // make map of available 'modules' for this npc so the AI knows what it has access to
     sFxDataMgr.GetTypeEffect(m_self->typeID(), m_effectMap);
-    /*
+    //    concordWarpScramble =   3713,     // effects.WarpScramble
+    // concordModifyTargetSpeed =   3714,     // effects.ModifyTargetSpeed
     for (const auto& effect : m_effectMap) {
-        // check effect ID
-        if (effect.isWarpScrambler or effect.isWebifier) {
-            m_attackFxMap[NPCAI::State::Engaged] = effect.id;
-        } else if (effect.isShieldRepair or effect.isArmorRepair) {
-            m_defendFXMap[NPCAI::State::Assisting] = effect.id;
+        switch (effect.effectID) {
+            // Tackle & EWAR (offensive)
+            case EvE::GFXID::warpScramble: {
+                m_moduleMap.emplace(effect.effectID, 447);
+                // guid 447  bright red/orange
+            } break;
+            case EvE::GFXID::modifyTargetSpeed:  //decreaseTargetSpeed
+            case EvE::GFXID::modifyTargetSpeed2: {
+                m_moduleMap.emplace(effect.effectID, 526);
+                // guid 526  white/cyan
+            } break;
+            // ECM / Damp / Tracking Disruption / Neut
+            case EvE::GFXID::entitySensorDampen: { // guid 1968
+                m_moduleMap.emplace(effect.effectID, 1968);
+            } break;
+            case EvE::GFXID::entityTrackingDisrupt: { // guid 1978
+                m_moduleMap.emplace(effect.effectID, 1978);
+            } break;
+            case EvE::GFXID::entityCapacitorDrain: {  // guid 533
+                m_moduleMap.emplace(effect.effectID, 533);
+            } break;
+			case EvE::GFXID::ewTargetPaint: {
+                m_moduleMap.emplace(effect.effectID, 12709);
+            } break;
+			// todo:  verify these..energyVampire	energyDestabilization
+
+            // Self & Remote Repairs
+            case EvE::GFXID::shieldBoosting:  {
+        switch (m_size) {
+            case NPC::Size::Swarm:
+            case NPC::Size::Frigate:
+            case NPC::Size::Destroyer: {
+                m_moduleMap.emplace(effect.effectID, 399);
+            } break;
+            case NPC::Size::Indy:
+            case NPC::Size::Cruiser:
+            case NPC::Size::BCruiser: {
+                m_moduleMap.emplace(effect.effectID, 10836);
+            } break;
+            case NPC::Size::BShip: {
+                m_moduleMap.emplace(effect.effectID, 10838);
+            } break;
+            case NPC::Size::Capital: {
+                m_moduleMap.emplace(effect.effectID, 20703);
+            } break;
         }
-    } */
+            } break;
+            case EvE::GFXID::NPCRemoteShieldBoost: {
+        switch (m_size) {
+            case NPC::Size::Swarm:
+            case NPC::Size::Frigate:
+            case NPC::Size::Destroyer: {
+                m_moduleMap.emplace(effect.effectID, 3586);
+            } break;
+            case NPC::Size::Indy:
+            case NPC::Size::Cruiser:
+            case NPC::Size::BCruiser: {
+                m_moduleMap.emplace(effect.effectID, 3596);
+            } break;
+            case NPC::Size::BShip: {
+                m_moduleMap.emplace(effect.effectID, 3606);
+            } break;
+            case NPC::Size::Capital: {
+                m_moduleMap.emplace(effect.effectID, 3616);
+            } break;
+        }
+            } break;
+            case EvE::GFXID::entityShieldBoostingSmall: {
+                m_moduleMap.emplace(effect.effectID, 399);
+            } break;
+            case EvE::GFXID::entityShieldBoostingMedium: {
+                m_moduleMap.emplace(effect.effectID, 10836);
+            } break;
+            case EvE::GFXID::entityShieldBoostingLarge: {
+                m_moduleMap.emplace(effect.effectID, 10838);
+            } break;
+            case EvE::GFXID::remoteHullRepair: {
+        switch (m_size) {
+            case NPC::Size::Swarm:
+            case NPC::Size::Frigate:
+            case NPC::Size::Destroyer: {
+                m_moduleMap.emplace(effect.effectID, 524);
+            } break;
+            case NPC::Size::Indy:
+            case NPC::Size::Cruiser:
+            case NPC::Size::BCruiser: {
+                m_moduleMap.emplace(effect.effectID, 3653);
+            } break;
+            case NPC::Size::BShip:
+            case NPC::Size::Capital: {
+                m_moduleMap.emplace(effect.effectID, 3663);
+            } break;
+        }
+            } break;
+            case EvE::GFXID::armorRepair: {
+                // guid 3530 (small)  3540 (large)
+        switch (m_size) {
+            case NPC::Size::Swarm:
+            case NPC::Size::Frigate:
+            case NPC::Size::Destroyer: {
+                m_moduleMap.emplace(effect.effectID, 3530);
+            } break;
+            case NPC::Size::Indy:
+            case NPC::Size::Cruiser:
+            case NPC::Size::BCruiser: {
+                m_moduleMap.emplace(effect.effectID, 3528);
+            } break;
+            case NPC::Size::BShip: {
+                m_moduleMap.emplace(effect.effectID, 3538);
+            } break;
+            case NPC::Size::Capital: {
+                m_moduleMap.emplace(effect.effectID, 20701);
+            } break;
+        }
+            } break;
+            case EvE::GFXID::targetArmorRepair:
+            case EvE::GFXID::NPCRemoteArmorRepair:  {
+        switch (m_size) {
+            case NPC::Size::Swarm:
+            case NPC::Size::Frigate:
+            case NPC::Size::Destroyer: {
+                m_moduleMap.emplace(effect.effectID, 11355);
+            } break;
+            case NPC::Size::Indy:
+            case NPC::Size::Cruiser:
+            case NPC::Size::BCruiser: {
+                m_moduleMap.emplace(effect.effectID, 11357);
+            } break;
+            case NPC::Size::BShip: {
+                m_moduleMap.emplace(effect.effectID, 11359);
+            } break;
+            case NPC::Size::Capital: {
+                m_moduleMap.emplace(effect.effectID, 24569);
+            } break;
+        }
+            } break;
+            case EvE::GFXID::entityArmorRepairingSmall: {
+                m_moduleMap.emplace(effect.effectID, 523);
+            } break;
+            case EvE::GFXID::entityArmorRepairingMedium: {
+                m_moduleMap.emplace(effect.effectID, 3528);
+            } break;
+            case EvE::GFXID::entityArmorRepairingLarge: {
+                m_moduleMap.emplace(effect.effectID, 3538);
+            } break;
+        }
+    }
 
-    m_flyRangeSq        = (m_flyRange * m_flyRange);
-    m_chaseRangeSq      = (m_chaseRange * m_chaseRange);
-    m_sightRangeSq      = (m_sightRange * m_sightRange);
-    m_attackRangeSq     = (m_attackRange * m_attackRange);
-    m_optimalRangeSq    = (m_optimalRange * m_optimalRange);
-    m_falloffDistanceSq = (m_falloffDistance * m_falloffDistance);
+    // set capabilities, turretIDs and verify missile timer
+    if ((m_missileID > 0) and (m_missileLaunchSpeed <= 100)) {
+        if (m_attackSpeed > 1000) {
+            m_missileLaunchSpeed = m_attackSpeed;
+        } else {
+            switch (m_size) {
+                case NPC::Size::Swarm: {
+                    m_missileLaunchSpeed = 2500;
+                } break;
+                case NPC::Size::Frigate: {
+                    m_missileLaunchSpeed = 3000;
+                } break;
+                case NPC::Size::Destroyer: {
+                    m_missileLaunchSpeed = 4000;
+                } break;
+                case NPC::Size::Cruiser: {
+                    m_missileLaunchSpeed = 5500;
+                } break;
+                case NPC::Size::BCruiser: {
+                    m_missileLaunchSpeed = 7500;
+                } break;
+                case NPC::Size::BShip: {
+                    m_missileLaunchSpeed = 10000;
+                } break;
+                // no default on purpose
+            }
+        }
+    }
 
-    if (is_log_enabled(NPC__INFO))
-        _log(NPC__INFO, "%s(%u): size: %s, sight:%0.0f, chase:%0.0f, attack(f+o):%0.0f, falloff:%0.0f, optimal:%0.0f, fly:%0.0f.  fxMap: %lli", \
-                myNPC->GetName(), myNPC->GetID(), GetSizeName(), m_sightRange, m_chaseRange, m_attackRange, \
-                m_falloffDistance, m_optimalRange, m_flyRange, m_effectMap.size());
+    /** ccp's gfx maps are wrong, so this custom gfx map for npcs will fix that data
+     * we are setting turret and charge typeIDs based on faction, hull, range and dmg.
+     *   -allan  30Nov26
+     */
+    enum : uint8 { DmgEM = 0, DmgTherm = 1, DmgKin = 2, DmgExp = 3 };
+
+    const float dmg[4] = {
+        myNPC->GetEM(),
+        myNPC->GetThermal(),
+        myNPC->GetKinetic(),
+        myNPC->GetExplosive()
+    };
+
+    uint8 primaryDmg = DmgEM;
+    float maxDmg = dmg[0];
+    for (uint8 i = 1; i < 4; ++i) {
+        if (dmg[i] > maxDmg) {
+            maxDmg = dmg[i];
+            primaryDmg = i;
+        }
+    }
+
+    if (maxDmg <= 0.1f)
+        primaryDmg = static_cast<uint8>(MakeRandomUInt(0, 3));
+
+    const bool isSniper = (m_self->GetAttribute(AttrMaxRange).get_int() > m_self->GetAttribute(AttrFalloff).get_int());
+    switch (myNPC->GetWarFactionID()) {
+        // lasers
+        case Faction::Sanshas:
+        case Faction::BloodRaider: {
+            m_effectID = EvE::GFXID::targetAttack;
+            // laser, multifreq, radio  (deep red)
+            switch (m_size) {
+                case NPC::Size::Swarm:  // laser, multifreq, radio  (deep red)
+                case NPC::Size::Frigate:
+                case NPC::Size::Destroyer: {
+                    if (isSniper) {
+                        m_turretID = 454; //med beam laser
+                        m_chargeID = 239;//     Radio S
+                    } else {
+                        m_turretID = 451; //dual pulse laser
+                        m_chargeID = 246;//     Multifrequency S
+                    }
+                } break;
+                case NPC::Size::Cruiser:
+                case NPC::Size::BCruiser: {
+                    if (isSniper) {
+                        m_turretID = 459; //heavy beam laser
+                        m_chargeID = 247;//     Radio M
+                    } else {
+                        m_turretID = 458; //heavy pulse laser
+                        m_chargeID = 254;//     Multifrequency M
+                    }
+                } break;
+                case NPC::Size::BShip: {
+                    if (isSniper) {
+                        m_turretID = 464; //tachyon beam laser
+                        m_chargeID = 255;//     Radio L
+                    } else {
+                        m_turretID = 462; //mega pulse laser
+                        m_chargeID = 262;//     Multifrequency L
+                    }
+                case NPC::Size::Capital: {
+                    if (isSniper) {
+                        m_turretID = 20444; // Dual Giga Pulse Laser
+                        m_chargeID = 17688;//     Radio XL
+                    } else {
+                        m_turretID = 20446; // Dual Giga Beam Laser
+                        m_chargeID = 17686;//     Multifrequency XL
+                    }
+                } break;
+                // no default on purpose
+            }
+        } break;
+
+        case Faction::Amarr:    // laser, multi or gamma, std or uv (gold-yellow & white-blue)
+        case Faction::Khanid: {
+            m_effectID = EvE::GFXID::targetAttack;
+            // laser, multi or gamma, std or uv (gold-yellow & white-blue)
+            switch (m_size) {
+                case NPC::Size::Swarm:
+                case NPC::Size::Frigate:
+                case NPC::Size::Destroyer: {
+                    if (isSniper) {
+                        m_turretID = 454; //med beam laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 242 : 243;//     Standard S  243 Ultraviolet
+                    } else {
+                        m_turretID = 452; //dual pulse laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 245 : 246;//     Gamma S  246 Multifrequency
+                    }
+                } break;
+                case NPC::Size::Cruiser:
+                case NPC::Size::BCruiser: {
+                    if (isSniper) {
+                        m_turretID = 459; //heavy beam laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 250 : 251;//     Standard M  251 Ultraviolet
+                    } else {
+                        m_turretID = 458; //heavy pulse laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 253 : 254;//     Gamma M  254 Multifrequency
+                    }
+                } break;
+                case NPC::Size::BShip: {
+                    if (isSniper) {
+                        m_turretID = 464; //tachyon beam laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 258 : 259;//     Standard L  259 Ultraviolet
+                    } else {
+                        m_turretID = 462; //mega pulse laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 261 : 252;//     Gamma L  252 Multifrequency
+                    }
+                } break;
+                case NPC::Size::Capital: {
+                    if (isSniper) {
+                        m_turretID = 20444; // Dual Giga Pulse Laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 17690 : 17692;//      Standard XL  17692 Ultraviolet
+                    } else {
+                        m_turretID = 20446; // Dual Giga Beam Laser
+                        m_chargeID = (primaryDmg == DmgEM) ? 17680 : 17686;//     Gamma XL  17686 Multifrequency
+                    }
+                } break;
+                // no default on purpose
+            }
+        } break;
+
+        case Faction::Sleeper: {
+            m_effectID = EvE::GFXID::targetAttack;
+            // laser, gamma, xray (gold-amber, emerald green)
+            switch (m_size) {
+                case NPC::Size::Swarm:
+                case NPC::Size::Frigate:
+                case NPC::Size::Destroyer: {
+                    if (isSniper) {
+                        m_turretID = 454; //med beam laser
+                        m_chargeID = 244;//     Xray S
+                    } else {
+                        m_turretID = 451; //dual pulse laser
+                        m_chargeID = 245;//     Gamma S
+                    }
+                } break;
+                case NPC::Size::Cruiser:
+                case NPC::Size::BCruiser: {
+                    if (isSniper) {
+                        m_turretID = 459; //heavy beam laser
+                        m_chargeID = 252;//     Xray M
+                    } else {
+                        m_turretID = 458; //heavy pulse laser
+                        m_chargeID = 253;//     Gamma M
+                    }
+                } break;
+                case NPC::Size::BShip: {
+                    if (isSniper) {
+                        m_turretID = 464; //tachyon beam laser
+                        m_chargeID = 260;//     Xray L
+                    } else {
+                        m_turretID = 462; //mega pulse laser
+                        m_chargeID = 261;//     Gamma L
+                    }
+                } break;
+                case NPC::Size::Capital: {
+                    if (isSniper) {
+                        m_turretID = 20444; // Dual Giga Pulse Laser
+                        m_chargeID = 17694;//       Xray XL
+                    } else {
+                        m_turretID = 20446; // Dual Giga Beam Laser
+                        m_chargeID = 17680;//      Gamma XL
+                    }
+                } break;
+                // no default on purpose
+            }
+        } break;
+
+        // hybrids
+        case Faction::CONCORD:     // hybrid, antimatter, iron or tungsten
+        case Faction::Caldari:     // hybrid, antimatter, iron or tungsten
+        case Faction::Guristas:    // hybrid, antimatter, iron or tungsten
+        case Faction::MordusLegion: {
+            m_effectID = EvE::GFXID::projectileFired;
+            // hybrid, antimatter, iron or tungsten
+            switch (m_size) {
+                case NPC::Size::Swarm:
+                case NPC::Size::Frigate:
+                case NPC::Size::Destroyer: {
+                    if (isSniper) {
+                        m_turretID = 565; // 150mm railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 215 : 216;//     Iron Charge S  216 Tungsten
+                    } else {
+                        m_turretID = 564; // light neutron blaster
+                        m_chargeID = 222;//     Antimatter Charge S
+                    }
+                } break;
+                case NPC::Size::Cruiser:
+                case NPC::Size::BCruiser: {
+                    if (isSniper) {
+                        m_turretID = 570; // 250mm railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 223 : 224;//     Iron Charge M  224 Tungsten
+                    } else {
+                        m_turretID = 568; // heavy neutron blaster
+                        m_chargeID = 230;//     Antimatter Charge M
+                    }
+                } break;
+                case NPC::Size::BShip: {
+                    if (isSniper) {
+                        m_turretID = 574; // 425mm railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 231 : 232;//     Iron Charge L 232 Tungsten
+                    } else {
+                        m_turretID = 573; // neutron blaster cannon
+                        m_chargeID = 238;//     Antimatter Charge L
+                    }
+                } break;
+                case NPC::Size::Capital: {
+                    if (isSniper) {
+                        m_turretID = 20448; // Dual 1000mm Railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 17652 : 17660;//      Iron Charge XL 17660 Tungsten
+                    } else {
+                        m_turretID = 20450; // Ion Siege Blaster Cannon
+                        m_chargeID = 17648;//      Antimatter Charge XL
+                    }
+                } break;
+                // no default on purpose
+            }
+        } break;
+
+        case Faction::Gallente:       // hybrid, antimatter, lead or iron (blue-white plasma)
+        case Faction::Serpentis: {
+            m_effectID = EvE::GFXID::projectileFired;
+            // hybrid, antimatter, lead or iron (blue-white plasma)
+            switch (m_size) {
+                case NPC::Size::Swarm:
+                case NPC::Size::Frigate:
+                case NPC::Size::Destroyer: {
+                    if (isSniper) {
+                        m_turretID = 565; // 150mm railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 215 : 216;//     Iron Charge S  218 Lead
+                    } else {
+                        m_turretID = 564; // light neutron blaster
+                        m_chargeID = 222;//     Antimatter Charge S
+                    }
+                } break;
+                case NPC::Size::Cruiser:
+                case NPC::Size::BCruiser: {
+                    if (isSniper) {
+                        m_turretID = 570; // 250mm railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 223 : 226;//     Iron Charge M  226 Lead
+                    } else {
+                        m_turretID = 568; // heavy neutron blaster
+                        m_chargeID = 230;//     Antimatter Charge M
+                    }
+                } break;
+                case NPC::Size::BShip: {
+                    if (isSniper) {
+                        m_turretID = 572; // dual 250mm railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 231 : 234;//     Iron Charge L 234 Lead
+                    } else {
+                        m_turretID = 573; // neutron blaster cannon
+                        m_chargeID = 238;//     Antimatter Charge L
+                    }
+                } break;
+                case NPC::Size::Capital: {
+                    if (isSniper) {
+                        m_turretID = 20448; // Dual 1000mm Railgun
+                        m_chargeID = (primaryDmg == DmgTherm) ? 17652 : 17654; //      Iron Charge XL  17654 Lead
+                    } else {
+                        m_turretID = 20450; // Ion Siege Blaster Cannon
+                        m_chargeID = 17648; //  Antimatter Charge XL
+                    }
+                } break;
+                // no default on purpose
+            }
+        } break;
+
+        // projectiles
+        case Faction::Thukker:    // projectile, phased plasma or fusion, emp or tit sabot (orange-yellow exp, blue-white kin)
+        case Faction::Angel:      // projectile, phased plasma or fusion, emp or tit sabot (orange-yellow exp, blue-white kin)
+        case Faction::Minmatar: {
+            m_effectID = EvE::GFXID::projectileFired;
+            // projectile, phased plasma or fusion, emp or tit sabot (orange-yellow exp, blue-white kin)
+            switch (m_size) {
+                case NPC::Size::Swarm:
+                case NPC::Size::Frigate:
+                case NPC::Size::Destroyer: {
+                    if (isSniper) {
+                        m_turretID = 488; // 280mm howitzer
+                        m_chargeID = (primaryDmg == DmgEM) ? 185 : 182;//   emp  182 tit sabot
+                    } else {
+                        m_turretID = 485; // 150mm light ac
+                        m_chargeID = (primaryDmg == DmgTherm) ? 184 : 183;//   phased plasma S  183 fusion
+                    }
+                } break;
+                case NPC::Size::Cruiser:
+                case NPC::Size::BCruiser: {
+                    if (isSniper) {
+                        m_turretID = 493; // 720mm howitzer
+                        m_chargeID = (primaryDmg == DmgEM) ? 193 : 190;//   emp  190 tit sabot
+                    } else {
+                        m_turretID = 491; // 425mm ac
+                        m_chargeID = (primaryDmg == DmgTherm) ? 192 : 191;//  phased plasma M   191 fusion
+                    }
+                } break;
+                case NPC::Size::BShip: {
+                    if (isSniper) {
+                        m_turretID = 498; // 1400mm howitzer
+                        m_chargeID = (primaryDmg == DmgEM) ? 201 : 198;//   emp  198 tit sabot
+                    } else {
+                        m_turretID = 496; // 800mm arty
+                        m_chargeID = (primaryDmg == DmgTherm) ? 200 : 199;//  phased plasma L  199 fusion
+                    }
+                } break;
+                case NPC::Size::Capital: {
+                    if (isSniper) {
+                        m_turretID = 20452; // 6x2500mm Repeating Artillery
+                        m_chargeID = (primaryDmg == DmgEM) ? 17668 : 17676;//   EMP XL  17678 Titanium Sabot XL
+                    } else {
+                        m_turretID = 20454; // Quad 3500mm Siege Artillery
+                        m_chargeID = (primaryDmg == DmgTherm) ? 17674 : 17670;//     Phased Plasma XL   17670 Fusion XL
+                    }
+                } break;
+                // no default on purpose
+            }
+        } break;
+
+        // mixed
+        case Faction::RogueDrone: {
+            // ofc, these are special...because they are self-aware hybrids, they use a bit of everything.
+            // [laser, xray, uv] or [projectile, phased plasma, carbonized lead]
+            bool useLaser = false;
+            const float energyDmg = myNPC->GetEM() + myNPC->GetThermal();
+            const float projDmg   = myNPC->GetKinetic() + myNPC->GetExplosive();
+            if (energyDmg > projDmg) {
+                useLaser = true;
+            } else if (projDmg > energyDmg) {
+                useLaser = false;
+            } else {
+                // True omni/equal split (or zero turret dmg): fall back to Mersenne Twister 50/50
+                useLaser = IsEven(MakeRandomInt());
+            }
+
+            if (useLaser) {
+            m_effectID = EvE::GFXID::targetAttack;
+                switch (m_size) {
+                    case NPC::Size::Swarm:
+                    case NPC::Size::Frigate:
+                    case NPC::Size::Destroyer: {
+                        if (isSniper) {
+                            m_turretID = 454; //med beam laser
+                            m_chargeID = 244;//     Xray S
+                        } else {
+                            m_turretID = 451; //dual pulse laser
+                            m_chargeID = 243;//     Ultraviolet S
+                        }
+                    } break;
+                    case NPC::Size::Cruiser:
+                    case NPC::Size::BCruiser: {
+                        if (isSniper) {
+                            m_turretID = 459; //heavy beam laser
+                            m_chargeID = 252;//     Xray M
+                        } else {
+                            m_turretID = 458; //heavy pulse laser
+                            m_chargeID = 251;//     Ultraviolet M
+                        }
+                    } break;
+                    case NPC::Size::BShip: {
+                        if (isSniper) {
+                            m_turretID = 464; //tachyon beam laser
+                            m_chargeID = 260;//     Xray L
+                        } else {
+                            m_turretID = 462; //mega pulse laser
+                            m_chargeID = 259;//     Ultraviolet L
+                        }
+                    } break;
+                case NPC::Size::Capital: {
+                    if (isSniper) {
+                        m_turretID = 20444; // Dual Giga Pulse Laser
+                        m_chargeID = 255;//     Radio L
+                    } else {
+                        m_turretID = 20446; // Dual Giga Beam Laser
+                        m_chargeID = 262;//     Multifrequency L
+                    }
+                } break;
+                    // no default on purpose
+                }
+            } else {
+                m_effectID = EvE::GFXID::projectileFired;
+                switch (m_size) {
+                    case NPC::Size::Swarm:
+                    case NPC::Size::Frigate:
+                    case NPC::Size::Destroyer: {
+                        if (isSniper) {
+                            m_turretID = 488; // 280mm howitzer
+                            m_chargeID = 178;//   Carbonized Lead
+                        } else {
+                            m_turretID = 485; // 150mm light ac
+                            m_chargeID = 184;//   phased plasma S
+                        }
+                    } break;
+                    case NPC::Size::Cruiser:
+                    case NPC::Size::BCruiser: {
+                        if (isSniper) {
+                            m_turretID = 493; // 720mm howitzer
+                            m_chargeID = 186;//   Carbonized Lead
+                        } else {
+                            m_turretID = 491; // 425mm ac
+                            m_chargeID = 192;//  phased plasma M
+                        }
+                    } break;
+                    case NPC::Size::BShip: {
+                        if (isSniper) {
+                            m_turretID = 498; // 1400mm howitzer
+                            m_chargeID = 194;//   Carbonized Lead
+                        } else {
+                            m_turretID = 496; // 800mm arty
+                            m_chargeID = 200;//  phased plasma L
+                        }
+                    } break;
+                    case NPC::Size::Capital: {
+                        if (isSniper) {
+                            m_turretID = 20452; // 6x2500mm Repeating Artillery
+                            m_chargeID = 17664;//     Carbonized Lead XL
+                        } else {
+                            m_turretID = 20454; // Quad 3500mm Siege Artillery
+                            m_chargeID = 17674;//     Phased Plasma XL
+                        }
+                    } break;
+                        // no default on purpose
+                    }
+                }
+            } break;
+
+            // unknown/incomplete/none
+            case Faction::SistersOfEVE:    // unknown yet
+            case Faction::Syndicate:       // unknown yet
+            case Faction::Society:         // unknown yet
+            case Faction::Jove:            // unknown yet
+            case Faction::Ammatar:         // unknown yet
+            case Faction::ORE:             // non-aggressive gallente faction
+            case Faction::InterBus: {      // non-aggressive
+                m_effectID = 0;
+            } break;
+        }
+    }
+
+    // put weapons in module map
+    if (m_effectID > 0 and m_turretID > 0) {
+        ModuleSlot weaponSlot(m_turretID, m_chargeID);
+        weaponSlot.durationMs = (m_attackSpeed > 100) ? m_attackSpeed : 2500;
+        m_moduleMap.emplace(m_effectID, std::move(weaponSlot));
+    }
+
+    if (is_log_enabled(NPC__AI_MESSAGE))
+        _log(NPC__AI_MESSAGE, "Created %s(%u), a %s %s %s.  GFX: %s, Turret: %s, Charge: %s, Missile: %s", \
+                m_self->name(), m_self->itemID(), sDataMgr.GetFactionName(myNPC->GetWarFactionID()).c_str(), \
+                (isSniper ? "Sniper" : "Brawler"), GetSizeName(), sFxDataMgr.GetEffectName(m_effectID).c_str(), \
+                sDataMgr.GetTypeName(m_turretID), sDataMgr.GetTypeName(m_chargeID), sDataMgr.GetTypeName(m_missileID));
+
+    if (m_moduleMap.empty())
+        return;
+
+    sLog.Warning("NPCAI::INIT()", "module map:");
+    for (auto& cur : m_moduleMap)
+        _log(NPC__AI_MESSAGE, "%s(%i), using %s(%u)", sFxDataMgr.GetEffectName(cur.first).c_str(), cur.first, \
+                sDataMgr.GetTypeName(cur.second.moduleTypeID), cur.second.moduleTypeID);
 }
 
-//NOTE:  this is also called after npc added to system, before destiny::warp() hits.  this sets them to 'wandering'
 void NPCAI::Process() {
     if (m_warpOutTimer.Check(false)) {
         // timer hit, time to warp away....
@@ -447,18 +1011,19 @@ void NPCAI::Process() {
 
     if (m_retargetTimer.Check()) {
         // make sure player count is still high enough to target-switch
-        if (myNPC->SysBubble()->CountPlayers() > 1) {
-            if (is_log_enabled(NPC__AI_LOGIC))
-                _log(NPC__AI_LOGIC, "%s retarget hit. Clear target for re-evaluation.", myNPC->GetName());
+        if (myNPC->SysBubble() != nullptr)
+            if (myNPC->SysBubble()->CountPlayers() > 1) {
+                if (is_log_enabled(NPC__AI_LOGIC))
+                    _log(NPC__AI_LOGIC, "%s retarget hit. Clear target for re-evaluation.", myNPC->GetName());
 
-            ClearTarget(m_attackTarget);
-        }
+                ClearTarget(m_attackTarget);
+            }
 
         // either way, kill the timer
         m_retargetTimer.Disable();
     }
 
-    /* NPCAI::State definitions   -allan 25July15  (UD 1June16)  (UD/RW Sept25)
+    /* NPCAI::State definitions   -allan 25July15  (UD 1June16)  (UD/RW Sept25) (again 29Nov26)
      *   Idle,       // not doing anything, nothing in sight....idle.  call Wander() to loosely orbit random object in bubble ~10-20k at 1/2 orbit speed
      *   Chasing,    // target within npc sight range.  attacking begins here.  use m_maxSpeed to get within falloff
      *   Following,  // between optimal and falloff.  try to get closer, but still orbiting and attacking
@@ -471,7 +1036,6 @@ void NPCAI::Process() {
      *   Delay       // speedboost timed delay
      */
 
-// should this be based on action instead of state?  could be cleaner...
     switch(m_state) {
         // passive npcs can warp out, so check this first
         case NPCAI::State::WarpOut: {
@@ -479,43 +1043,44 @@ void NPCAI::Process() {
             return;
         } break;
 
+        case NPCAI::State::RandomWander: {
+            // this is for stress fleets - leader npc traveling in random directions
+            if (IsEven(MakeRandomLong())) {
+                // pic random direction
+                Vector3d dir(MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f));
+                mData->SetHeading(dir);
+				mData->SetTargetPoint(dir * 1e6);
+                BallPark::GotoDirection(mData);
+                BallPark::SetSpeedFraction(mData, MakeRandomFloat(0.5f, 1.0f));
+            }
+            return;
+        } break;
+
         case NPCAI::State::Idle: {
-            switch (m_action) {
-                case NPCAI::Action::Wandering: {
+            if (m_stress)
+                return;
+            SystemBubble* pBubble = myNPC->SysBubble();
+            if (pBubble == nullptr) {
+                myNPC->SystemMgr()->AddNPC(myNPC);
+                pBubble = myNPC->SysBubble();
+                if (pBubble == nullptr)
                     return;
-                } break;
-                case NPCAI::Action::Passive: {
-                    // passives can be set to idle after some calls (like warpout);  reset to passive
-                    m_state = NPCAI::State::Passive;
-                    return;
-                } break;
-                case NPCAI::Action::Idle: {
-                    SystemBubble* pBubble = myNPC->SysBubble();
-                    // these npcs dont wander; should we switch to passive until player enters?
-                    if (pBubble->IsAnomaly() or pBubble->IsIncursion() or pBubble->IsMission()) {
-                        if (mData->IsMoving())
-                            BallPark::Stop(mData);
-                        return;
-                    }
+            }
 
-                    // spawned rats start as 'Idle' in normal bubble then warp to belt.
-                    //  this avoids them from being set to 'wandering' before they warp out
-                    if (pBubble->IsNormal())
-                        return;
+            if (pBubble->IsNormal())
+                return;
 
-                    if (!pBubble->HasPlayers() and (myNPC->SystemMgr()->PlayerCount() > 0)) {
-                        if (sConfig.npc.IdleWander)
-                            SetWander();
-                        return;
-                    }
-                } break;
-                default: {
-                    // invalid action for this state.
-                    sLog.Warning("NPCAI::Proc()", "%s(%u) invalid Action: %s  for State: %s", \
-                        myNPC->GetName(), myNPC->GetID(), GetStateName(m_state), GetActionName(m_action));
-                    SetIdle();
-                    return;
-                }
+            // these npcs dont wander;  stop and wait until player enters
+            if (pBubble->IsAnomaly() or pBubble->IsIncursion() or pBubble->IsMission()) {
+                if (mData->IsMoving())
+                    BallPark::Stop(mData);
+                return;
+            }
+
+            if (!pBubble->HasPlayers() and (myNPC->SystemMgr()->PlayerCount() > 0)) {
+                if (sConfig.npc.IdleWander)
+                    SetWander();
+                return;
             }
 
             // we are truly idle and there are players in bubble
@@ -526,17 +1091,21 @@ void NPCAI::Process() {
                     if (is_log_enabled(NPC__AI_TRACE))
                     	_log(NPC__AI_LOGIC, "%s(%u) has attack delay.  Setting target delay timer of %ums.", \
                             myNPC->GetName(), myNPC->GetID(), delay);
-                } else if (m_attackSpeed) {
+                } else if (m_attackSpeed > 0) {
                     m_beginFindTarget.Start(m_attackSpeed);
                     if (is_log_enabled(NPC__AI_TRACE))
                     _log(NPC__AI_LOGIC, "%s(%u) has no attack delay.  Setting target timer to %ims", \
                         myNPC->GetName(), myNPC->GetID(), m_attackSpeed);
+                } else if (m_missileLaunchSpeed > 0) {
+                    m_beginFindTarget.Start(m_missileLaunchSpeed);
+                    if (is_log_enabled(NPC__AI_TRACE))
+                    _log(NPC__AI_LOGIC, "%s(%u) has no attack delay.  Setting target timer to %ims", \
+                        myNPC->GetName(), myNPC->GetID(), m_missileLaunchSpeed);
                 } else {
                     if (is_log_enabled(NPC__AI_TRACE))
                     	_log(NPC__INFO, "%s(%u) has no attack delay or speed.  Setting to passive", \
                             myNPC->GetName(), myNPC->GetID());
                     m_state = NPCAI::State::Passive;
-                    m_action = NPCAI::Action::Passive;
                 }
 
                 return;
@@ -560,7 +1129,8 @@ void NPCAI::Process() {
                         }
                     }
                     // also check to see if <cur> is targeting us before return
-                    if (!InSightRange(cur->GetShipSE()))
+                    Vector3d delta = cur->GetShipSE()->GetPosition() - myNPC->GetPosition();
+                    if (delta.LengthSq() > m_self->GetAttribute(AttrEntityAttackRange).get_float())
                         continue;
 
                     // got a good target.  get out of here
@@ -573,17 +1143,13 @@ void NPCAI::Process() {
         } break;
 
         case NPCAI::State::Engaged: {
-            if (!isValidTarget()) {
-                // invalid target.  check for more or reset to idle?
-                SetIdle();
-                return;
-            }
+            if (!isValidTarget())
+                PickTarget();
 
             // If the retargeting timer isn't running yet, initialize it based on space depth
             if (!m_retargetTimer.Enabled() and (myNPC->SysBubble()->CountPlayers() > 1)) {
                 float secStatus = myNPC->SystemMgr()->GetSecurityRating();
                 int32 countdownMS = 180000; // Default High-Sec: 3 minutes
-
                 if (secStatus <= -0.3f) {
                     countdownMS = MakeRandomUInt(30000, 45000);   // Null-Sec: 30-45 seconds
                 } else if (secStatus <= 0.4f) {
@@ -595,19 +1161,13 @@ void NPCAI::Process() {
         } break;
 
         case NPCAI::State::Following: {
-            if (!isValidTarget()) {
-                // invalid target.  check for more or reset to idle?
-                SetIdle();
-                return;
-            }
+            if (!isValidTarget())
+                PickTarget();
         } break;
 
         case NPCAI::State::Chasing: {
-            if (!isValidTarget()) {
-                // invalid target.  check for more or reset to idle?
-                SetIdle();
-                return;
-            }
+            if (!isValidTarget())
+                PickTarget();
             if ((m_chaseTimeEnd > 0) and (m_chaseTimeEnd < GetFileTimeNow())) {
                 // chase time exceeded.  cancel chase
                 if (is_log_enabled(NPC__AI_TRACE))
@@ -624,10 +1184,8 @@ void NPCAI::Process() {
         case NPCAI::State::Fleeing:
         //  note:  higher-class ships have a chance of warping away once thier support is destroyed.
         case NPCAI::State::WarpFollow: {
-            if (!isValidTarget()) {
-                SetIdle();
-                return;
-            }
+            if (!isValidTarget())
+                PickTarget();
             //  not sure yet
             _log(NPC__AI_TRACE, "%s(%u): Called %s - needs to be completed.", \
                     myNPC->GetName(), myNPC->GetID(), GetStateName(m_state));
@@ -636,9 +1194,6 @@ void NPCAI::Process() {
         } break;
 
         case NPCAI::State::Signaling: {
-            if (m_action == NPCAI::Action::Passive) {
-                // hauler escort signaling will orbit hauler while hauler boosts
-            }
             //  not sure yet
             _log(NPC__AI_TRACE, "%s(%u): Called %s - needs to be completed.", \
                     myNPC->GetName(), myNPC->GetID(), GetStateName(m_state));
@@ -647,14 +1202,12 @@ void NPCAI::Process() {
         } break;
 
         case NPCAI::State::Assisting: {
-            if (!isValidTarget()) {
-                SetIdle();
-                return;
-            }
+            if (!isValidTarget())
+                PickTarget();
             // hauler escort assisting will orbit hauler while hauler boosts
 
             //  not sure yet
-            _log(NPC__AI_TRACE, "%s(%u): Called %s - needs to be completed.", \
+            sLog.Warning("NPC::Process", "%s(%u): Called %s - needs to be completed.", \
                     myNPC->GetName(), myNPC->GetID(), GetStateName(m_state));
             SetIdle();
             return;
@@ -663,6 +1216,8 @@ void NPCAI::Process() {
         case NPCAI::State::Passive: {
             // need to write something for passive npcs (haulers, maybe others)
             // passives can remote-boost (shield, armor, sebo, etc); anything else?
+            sLog.Warning("NPC::Process", "%s(%u): Called %s - needs to be completed.", \
+                    myNPC->GetName(), myNPC->GetID(), GetStateName(m_state));
             return;
         } break;
 
@@ -676,12 +1231,11 @@ void NPCAI::Process() {
         } break;
     }
 
-    // how often should we check distance?  do we need it every tic?  yeah, because ships move
     CheckDistance(m_attackTarget);
     DoAction();
 }
 
-bool NPCAI::IsFighting() {
+bool NPCAI::IsFighting() const {
     // more to this here...but is it used?
     switch (m_state) {
         case NPCAI::State::Idle:
@@ -696,27 +1250,6 @@ bool NPCAI::IsFighting() {
         case NPCAI::State::Following:
         case NPCAI::State::WarpFollow: {
             return true;
-        } break;
-    }
-
-    switch (m_action) {
-        case NPCAI::Action::Idle:
-        case NPCAI::Action::Passive:
-        case NPCAI::Action::Wandering: {
-            return false;
-        } break;
-        case NPCAI::Action::Attack: {
-            return true;
-        } break;
-        case NPCAI::Action::ShieldRep: {
-        } break;
-        case NPCAI::Action::ArmorRep: {
-        } break;
-        case NPCAI::Action::Web: {
-        } break;
-        case NPCAI::Action::Scram: {
-        } break;
-        case NPCAI::Action::EWar: {
         } break;
     }
 
@@ -762,7 +1295,6 @@ void NPCAI::WarpOut()
 
         m_homePoint = NULL_ORIGIN;
         m_state = NPCAI::State::WarpOut;
-        m_action = NPCAI::Action::Idle;
         myNPC->GetSpawnMgr()->WarpOutSpawn(myNPC, pBubble);
     }
 }
@@ -776,29 +1308,20 @@ void NPCAI::WarpOutComplete() {
 void NPCAI::SetWander() {
     if (myNPC->GetSpawnMgr() == nullptr)
         return;
-    if (m_action == NPCAI::Action::Wandering)
-        return;
-
-    if (is_log_enabled(NPC__AI_TRACE))
-        _log(NPC__AI_TRACE, "%s(%u): Wandering - Active sight range threshold: %0.0fm",
-         myNPC->GetName(), myNPC->GetID(), m_sightRange);
 
     MoveData* mData = myNPC->GetMoveData();
     SystemBubble* pBubble = myNPC->SysBubble();
     if (pBubble == nullptr) {
         m_state = NPCAI::State::Idle;
-        m_action = NPCAI::Action::Idle;
         BallPark::Stop(mData);
         return;
     }
 
-    m_action = NPCAI::Action::Wandering;
-
     // also check if bubble has players but outside sensor range.  this will allow players to get creative with ship positioning to avoid aggro
     //   no, right now this is only called when there are no players in bubble
     if (pBubble->IsBelt()) {
-        //if (pBubble->HasPlayers())
-        if (pBubble->HasDynamics())
+        //if (pBubble->HasDynamics())
+        if (pBubble->HasPlayers())
             m_actionTarget = pBubble->GetRandomEntity();
         if ((m_actionTarget == nullptr) or (m_actionTarget == myNPC)) {
             SetIdle();
@@ -813,10 +1336,9 @@ void NPCAI::SetWander() {
         // not belt, can we see our warp-in point?
         Vector3d delta = m_homePoint - myNPC->GetPosition();
         double distSq = delta.LengthSq();
-        if (distSq < m_sightRangeSq) {
+        if (distSq < (15000 * 15000)) {
             // yeah, so just stop where you are...
             m_state = NPCAI::State::Idle;
-            m_action = NPCAI::Action::Idle;
             BallPark::Stop(mData);
         } else {
             // nope, return to your warp-in point
@@ -828,45 +1350,37 @@ void NPCAI::SetWander() {
 // not doing anything....idle.
 void NPCAI::SetIdle() {
     // should we check passive here?
-    if ((m_state == NPCAI::State::Idle) and (m_action == NPCAI::Action::Idle))
+    if (m_state == NPCAI::State::Idle)
         return;
-
-    m_actionTarget = nullptr;
-    m_attackTarget = nullptr;
-    myNPC->TargetMgr()->ClearAllTargets();
-
-    SystemBubble* pBubble = myNPC->SysBubble();
-    // if npc was engaged in any action, cancel it here
-    if (m_action > NPCAI::Action::Idle) {
-        // remove from bubble gfx map
-        SendGFX();
-        pBubble->RemoveNPC(myNPC);
-    	Heal();
-        // cancel other actions if applicable
-    }
 
     if (is_log_enabled(NPC__AI_TRACE))
         _log(NPC__AI_TRACE, "%s(%u): SetIdle: returning to idle.", myNPC->GetName(), myNPC->GetID());
+
+    m_actionTarget = nullptr;
+    m_attackTarget = nullptr;
+
+    // why are we clearing ALL targets here?  this is called when a SINGLE target is no longer available
+    myNPC->TargetMgr()->ClearAllTargets();
+
     m_state = NPCAI::State::Idle;
-    m_action = NPCAI::Action::Idle;
 
     // do we need to cancel gfx here?
     ClearAllTimers();
 
-    MoveData* mData = myNPC->GetMoveData();
-    //disallow warpout checks if anomaly, incursion or mission
-    if (pBubble->IsAnomaly() or pBubble->IsIncursion() or pBubble->IsMission()) {
-        BallPark::Stop(mData);
+    //disallow warpout checks if anomaly, incursion or mission or stressFleet
+    SystemBubble* pBubble = myNPC->SysBubble();
+    if ((pBubble != nullptr) and pBubble->IsAnomaly() or pBubble->IsIncursion() or pBubble->IsMission() or m_stress) {
+        BallPark::Stop(myNPC->GetMoveData());
         return;
-    } else {
-        ChangeSpeed();
-        CheckHomePoint();
     }
 
-    if ((sConfig.npc.WarpOut > 0)
-    and (myNPC->GetSpawnMgr() != nullptr)
-    and !(myNPC->GetSpawnMgr()->IsChaining(myNPC->SysBubble()->GetID())))
-        m_warpOutTimer.Start(sConfig.npc.WarpOut * EvE::Timer::Second); // s to ms
+    ChangeSpeed();
+    CheckHomePoint();
+
+    if (sConfig.npc.WarpOut > 0)
+        if ((myNPC->GetSpawnMgr() != nullptr)
+        and !(myNPC->GetSpawnMgr()->IsChaining(myNPC->SysBubble()->GetID())))
+            m_warpOutTimer.Start(sConfig.npc.WarpOut * EvE::Timer::Second); // s to ms
 }
 
 // this one should distinguish between shoot and effect
@@ -891,28 +1405,16 @@ void NPCAI::SetEngaged(SpaceEntity* pTargetSE) {
 
     m_state = NPCAI::State::Engaged;
 
-    MoveData* mData = myNPC->GetMoveData();
-    // this should only be set once when attack begins unless non-repeating gfx is sent on every loop
-    if (m_action != NPCAI::Action::Attack) {
-        if (is_log_enabled(NPC__AI_TRACE))
-            _log(NPC__AI_TRACE, "%s(%u): Begin engaging.  Target is %s(%u).  state:%s", \
-                myNPC->GetName(), myNPC->GetID(), pTargetSE->GetName(), pTargetSE->GetID(), \
-                sDataMgr.GetBallModeName(mData->GetBallMode()));
-    	m_action = NPCAI::Action::Attack;
-        m_attackTime = GetFileTimeNow();
-    	SetAttackTimers();
-    }
-
     // update speed
     ChangeSpeed();
 
+    MoveData* mData = myNPC->GetMoveData();
     mData->SetTargetSE(m_attackTarget);
+    mData->SetDesiredDistance(m_flyRange);
 
     if (sConfig.npc.UseOrbit) {
-        mData->SetDesiredDistance(m_flyRange);
         BallPark::OrbitBall(mData);
     } else {
-        mData->SetDesiredDistance(m_optimalRange);
         BallPark::FollowBall(mData);
     }
 }
@@ -935,25 +1437,13 @@ void NPCAI::SetFollowing(SpaceEntity* pTargetSE) {
         }
     }
 
-    MoveData* mData = myNPC->GetMoveData();
-    // this should only be set once when attack begins unless non-repeating gfx is sent on every loop
-    if (m_action != NPCAI::Action::Attack) {
-        if (is_log_enabled(NPC__AI_TRACE))
-            _log(NPC__AI_TRACE, "%s(%u): Begin following.  Target is %s(%u).  state:%s", \
-                myNPC->GetName(), myNPC->GetID(), pTargetSE->GetName(), pTargetSE->GetID(), \
-                sDataMgr.GetBallModeName(mData->GetBallMode()));
-
-        m_action = NPCAI::Action::Attack;
-        m_attackTime = GetFileTimeNow();
-        SetAttackTimers();
-    }
-
     m_state = NPCAI::State::Following;
 
     ChangeSpeed();
 
+    MoveData* mData = myNPC->GetMoveData();
     mData->SetTargetSE(m_attackTarget);
-    mData->SetDesiredDistance(m_optimalRange);
+    mData->SetDesiredDistance(m_flyRange);
     BallPark::FollowBall(mData);
 }
 
@@ -979,16 +1469,16 @@ void NPCAI::SetChasing(SpaceEntity* pTargetSE) {
         }
     }
 
-    if (m_action != NPCAI::Action::Attack) {
+    if (m_state != NPCAI::State::Chasing) {
         if (m_chaseTimeEnd == 0) {
             // check chance for npc to delay activating mwd while chasing
-            if (MakeRandomFloat() < m_self->GetAttribute(AttrEntityChaseMaxDelayChance).get_float()) {
+            if (MakeRandomFloat() < m_chaseDelayChance) {
                 m_state = NPCAI::State::Delay;
                 ChangeSpeed();
-                m_chaseTimeEnd = GetFileTimeNow() + (m_self->GetAttribute(AttrEntityChaseMaxDelay).get_long() * EvE::Time::mSecond);
+                m_chaseTimeEnd = GetFileTimeNow() + (m_chaseDelayMs * EvE::Time::mSecond);
                 if (is_log_enabled(NPC__AI_TRACE))
-                    _log(NPC__AI_LOGIC, "%s(%u): SetChasing(0) - Delay MWD speed for %llims", \
-                        myNPC->GetName(), myNPC->GetID(), m_self->GetAttribute(AttrEntityChaseMaxDelay).get_long());
+                    _log(NPC__AI_LOGIC, "%s(%u): SetChasing(0) - Delay MWD speed for %ims", \
+                            myNPC->GetName(), myNPC->GetID(), m_chaseDelayMs);
             } else {
                 m_state = NPCAI::State::Chasing;
                 ChangeSpeed();
@@ -1007,12 +1497,26 @@ void NPCAI::SetChasing(SpaceEntity* pTargetSE) {
     }
 
     // check distance for possible attack while chasing
-    if (InAttackRange(m_attackTarget)) {
-        // this should only be set once when attack begins unless non-repeating gfx is sent on every loop
-        if ((m_action != NPCAI::Action::Attack) or newTarg)
-            m_attackTime = GetFileTimeNow();
+    double optimal = 0.0;
+    double attack  = 0.0;
 
-        m_action = NPCAI::Action::Attack;
+            if (m_turretID > 0) {
+        // Turret or hybrid hull (live attributes pick up Tracking Disruptors automatically)
+        optimal = m_self->GetAttribute(AttrMaxRange).get_float();
+        const double falloff = m_self->GetAttribute(AttrFalloff).get_float();
+        const double effFalloff = (falloff > 0.0) ? falloff : (optimal * 0.25);
+
+        attack = optimal + effFalloff;
+    } else if (m_missileRange > 0.0) {
+        // Pure missile sniper (e.g., Pith Destroyer: maxRange == 0)
+        optimal = m_missileRange * 0.70;
+        attack  = m_missileRange * 0.85;
+    }
+
+    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
+    double distSq = delta.LengthSq();
+
+    if (distSq < (attack * attack)) {
         SetAttackTimers();
     } else if (m_chaseTimeEnd == 0) {
         // if not attacking and chase speed enabled, check and set chase duration
@@ -1023,23 +1527,24 @@ void NPCAI::SetChasing(SpaceEntity* pTargetSE) {
     }
 
     MoveData* mData = myNPC->GetMoveData();
+    // start chasing / still chasing
+    mData->SetTargetSE(m_attackTarget);
+    mData->SetDesiredDistance(optimal);
+    //head towards target
+    BallPark::FollowBall(mData);
+
     if (is_log_enabled(NPC__AI_TRACE))
         _log(NPC__AI_TRACE, "%s(%u): Begin chasing.  Target is %s(%u).  %s target.  state:%s", \
             myNPC->GetName(), myNPC->GetID(), m_attackTarget->GetName(), m_attackTarget->GetID(), \
             newTarg?"new":"same", sDataMgr.GetBallModeName(mData->GetBallMode()));
-
-    // start chasing / still chasing
-    mData->SetTargetSE(m_attackTarget);
-    mData->SetDesiredDistance(m_optimalRange);
-    //head towards target
-    BallPark::FollowBall(mData);
 }
 
 // not used yet
 void NPCAI::SetFleeing(SpaceEntity* pTargetSE) {
+    //  this state is only usable by higher-class npcs.
     if (pTargetSE == nullptr)
         return;
-	// are we switching targets?
+    // are we switching targets?
     if ((m_state == NPCAI::State::Fleeing) and myNPC->GetMoveData()->IsMoving() and (m_attackTarget == pTargetSE))
         return;
 
@@ -1048,29 +1553,35 @@ void NPCAI::SetFleeing(SpaceEntity* pTargetSE) {
 
     // actively fleeing
     m_state = NPCAI::State::Fleeing;
-    // reset action before clearing timers
-    m_action = NPCAI::Action::Idle;
     ClearAttackTimers();
 
     MoveData* mData = myNPC->GetMoveData();
+    //  disengage, then warp out.  << both these will need to be written.
+    ChangeSpeed();
+
+    mData->SetTargetSE(m_attackTarget);
+    mData->SetDesiredDistance(m_self->GetAttribute(AttrMaxRange).get_float());
+
+    // we will need a better direction here...like to local stronghold (which is not written yet)
+	// (idea...warpout...see same pc...localchat "you again??")
+    Vector3d head;
+    Vector3d sPos = myNPC->SystemMgr()->GetStrongHold(myNPC->GetWarFactionID());  // or do we want corpID here?
+    if (sPos == NULL_ORIGIN) {
+        // no stronghold in this system...retreat from target
+        head = myNPC->GetPosition() - pTargetSE->GetPosition();
+    } else {
+        head = sPos - myNPC->GetPosition();
+    }
+
+    head.Normalize();
+    mData->SetHeading(head);
+	mData->SetTargetPoint(head * 1e6);
+    BallPark::GotoDirection(mData);
+
     if (is_log_enabled(NPC__AI_TRACE))
         _log(NPC__AI_TRACE, "%s(%u): Begin fleeing.  Target is %s(%u).  state:%s", \
             myNPC->GetName(), myNPC->GetID(), m_attackTarget->GetName(), \
             m_attackTarget->GetID(), sDataMgr.GetBallModeName(mData->GetBallMode()));
-
-    //  disengage, then warp out.  << both these will need to be written.
-    //  this state is only usable by higher-class npcs.
-    ChangeSpeed();
-
-    mData->SetTargetSE(m_attackTarget);
-    mData->SetDesiredDistance(m_attackRange);
-
-    // we will need a better direction here...like to local stronghold (which is not written yet)   (idea...warpout...see same pc...localchat "you again??")
-    // for now, go opposite from target
-    Vector3d head = myNPC->GetPosition() - pTargetSE->GetPosition();
-    head.Normalize();
-    mData->SetHeading(head);
-    BallPark::GotoDirection(mData);
 }
 
 // not used yet
@@ -1090,28 +1601,11 @@ void NPCAI::SetSignaling(SpaceEntity* pTargetSE) {
     //  will have to figure out how to code this, then test for spam.   maybe put on config
     BcastLocal(m_state);
 
-    if (is_log_enabled(NPC__AI_TRACE))
-        _log(NPC__AI_TRACE, "%s(%u): Begin signaling.  Target is %s(%u).", \
-            myNPC->GetName(), myNPC->GetID(), m_attackTarget->GetName(), m_attackTarget->GetID());
-
-    // TODO:  this needs work...
-    if (m_action == NPCAI::Action::Passive) {
-        //_log(NPC__AI_LOGIC, "SetSignaling(); ");
-        // haulers can boost.  see if any of them are still around
-        // no clue how to do this yet.
-        /*
-        if (sConfig.npc.UseOrbit) {
-            OrbitBall(hauler, m_falloffDistance);  //try to get inside orbit range
-        } else {
-            FollowBall(hauler, m_falloffDistance);
-        } */
-    }
-
     //  start speedtanking while signaling.  (im sure this is cheating, but fuckem.)
     ChangeSpeed();
     MoveData* mData = myNPC->GetMoveData();
     mData->SetTargetSE(m_attackTarget);
-    mData->SetDesiredDistance(m_attackRange);
+    mData->SetDesiredDistance(m_self->GetAttribute(AttrMaxRange).get_float());
 
     if (sConfig.npc.UseOrbit) {
         BallPark::OrbitBall(mData);
@@ -1124,91 +1618,164 @@ void NPCAI::SetSignaling(SpaceEntity* pTargetSE) {
         mData->SetHeading(head);
         BallPark::GotoDirection(mData);
     }
-}
 
-// distance checks;  far to near
-bool NPCAI::InFlyRange(SpaceEntity* pTargetSE) {
-    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
-    double distSq = delta.LengthSq();
-    return (distSq < m_flyRangeSq);
-}
-
-bool NPCAI::InOptimalRange(SpaceEntity* pTargetSE) {
-    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
-    double distSq = delta.LengthSq();
-    return (distSq < m_optimalRangeSq);
-}
-
-bool NPCAI::InFalloffDistance(SpaceEntity* pTargetSE) {
-    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
-    double distSq = delta.LengthSq();
-    return (distSq < m_falloffDistanceSq + m_optimalRangeSq);
-}
-
-bool NPCAI::InAttackRange(SpaceEntity* pTargetSE) {
-    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
-    double distSq = delta.LengthSq();
-    return (distSq < m_attackRangeSq);
-}
-
-bool NPCAI::InChaseRange(SpaceEntity* pTargetSE) {
-    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
-    double distSq = delta.LengthSq();
-    return (distSq < m_chaseRangeSq);
-}
-
-bool NPCAI::InSightRange(SpaceEntity* pTargetSE) {
-    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
-    double distSq = delta.LengthSq();
-    return (distSq < m_sightRangeSq);
+    if (is_log_enabled(NPC__AI_TRACE))
+        _log(NPC__AI_TRACE, "%s(%u): Begin signaling.  Target is %s(%u).", \
+            myNPC->GetName(), myNPC->GetID(), m_attackTarget->GetName(), m_attackTarget->GetID());
 }
 
 void NPCAI::CheckDistance(SpaceEntity* pTargetSE) {
     if (pTargetSE == nullptr)
         return;
     if ((m_state == NPCAI::State::Signaling)
-    or  (m_state == NPCAI::State::Fleeing))
+    or  (m_state == NPCAI::State::Fleeing)
+    or  (m_state == NPCAI::State::WarpOut)
+    or  (m_state == NPCAI::State::WarpFollow))
         return;
 
+    double optimal = 0.0;
+    double attack  = 0.0;
+    double chase   = 0.0;
     Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
     double distSq = delta.LengthSq();
 
-    // Check hardest ceiling first: Absolute sensory limits
-    if (distSq >= m_sightRangeSq) {
-        if (myNPC->TargetMgr()->IsTargetedBy(pTargetSE)) {
-            // Target is outside sensor range but has telementry via taretlock
-            if (is_log_enabled(NPC__AI_LOGIC))
-                _log(NPC__AI_LOGIC, "CheckDistance(); %s(%u) - %s(%u) is sut of my sensor range but locked me. Chasing.", \
-                    myNPC->GetName(), myNPC->GetID(), pTargetSE->GetName(), pTargetSE->GetID());
-            SetChasing(pTargetSE);
-        } else {
-            // Too far away, blind, and no active lock telemetry to follow
-            if (is_log_enabled(NPC__AI_LOGIC))
-                _log(NPC__AI_LOGIC, "CheckDistance(); %s(%u) - %s(%u) is Out of my sensor range", \
-                    myNPC->GetName(), myNPC->GetID(), pTargetSE->GetName(), pTargetSE->GetID());
-            SetIdle();
-        }
-        return;
-    // target within sensor distance.  check near to far for action
-    } else if (distSq <= m_sightRangeSq) {
-        if ((m_state == NPCAI::State::Signaling)
-        and (m_attackTarget == pTargetSE))
-            return;
-        SetChasing(pTargetSE);
-    } else if (distSq <= m_chaseRangeSq) {
-        if ((m_state == NPCAI::State::Following)
-        and (m_attackTarget == pTargetSE))
-            return;
-        SetFollowing(pTargetSE);
-    } else if (distSq <= m_attackRangeSq) {
-        if ((m_state == NPCAI::State::Engaged)
-        and (m_attackTarget == pTargetSE))
-            return;
-        SetEngaged(pTargetSE);
-    } else {
-        // Fallback safety
-        SetIdle();
+    // npc distances are pull live from attrib data.  this enables module fx
+            if (m_turretID > 0) {
+        // Turret or hybrid hull (live attributes pick up Tracking Disruptors automatically)
+        optimal = m_self->GetAttribute(AttrMaxRange).get_float();
+        const double falloff = m_self->GetAttribute(AttrFalloff).get_float();
+        const double effFalloff = (falloff > 0.0) ? falloff : (optimal * 0.25);
+
+        attack = optimal + effFalloff;
+        const double dbChase = m_self->GetAttribute(AttrEntityChaseMaxDistance).get_float();
+        chase  = (dbChase > attack) ? dbChase : (attack + effFalloff);
+    } else if (m_missileRange > 0.0) {
+        // Pure missile sniper (e.g., Pith Destroyer: maxRange == 0)
+        optimal = m_missileRange * 0.70;
+        attack  = m_missileRange * 0.85;
+        const double dbChase = m_self->GetAttribute(AttrEntityChaseMaxDistance).get_float();
+        chase   = (dbChase > attack) ? dbChase : m_missileRange;
     }
+
+    if (m_stress and (distSq > 16900000000.0)) {
+        // stress fleet ships will warp closer when >130km from target
+        int64 warpDistance = delta.Length();
+        //in the off-chance dist < 1 - could be set to (unlikely)
+        MoveData* mData = myNPC->GetMoveData();
+        mData->SetMassive(false);
+        mData->warpState.Reset();
+
+        m_state = State::WarpOut;
+
+        // expand normal to avoid dupe sqrt since we have dist already
+        const double invDist = 1.0 / warpDistance;
+        Vector3d head = (delta * invDist);
+        Vector3d destPoint = pTargetSE->GetPosition();
+        destPoint -= (head * attack);
+        warpDistance -= attack;
+
+        // required warp data
+        mData->SetHeading(head);
+        mData->SetSkipTic(false);
+        mData->SetTargetDistance(warpDistance);
+        mData->SetTargetPoint(destPoint);
+        mData->warpState.targBubble = myNPC->SysBubble();
+        BallPark::WarpTo(mData);
+        return;
+    }
+
+    double dbSight = m_self->GetAttribute(AttrEntityAttackRange).get_float();
+    if (dbSight <= 0.0)
+        dbSight = chase * 2;
+
+    const double sight = std::max(dbSight, chase + optimal);
+
+    // Check hardest ceiling first: Absolute sensory limits
+    if (distSq > (sight * sight)) {
+        if (!myNPC->TargetMgr()->IsTargetedBy(pTargetSE) && !m_stress) {
+            ClearTarget(pTargetSE);
+            // do we have other targets?
+            if (myNPC->TargetMgr()->HasNoTargets())
+                return;
+            // targets remain...run check on them, too
+            CheckDistance(myNPC->TargetMgr()->GetFirstTarget());
+            return;
+        }
+
+        SetChasing(pTargetSE);
+        return;
+    }
+
+    // state-aware hysteresis for distance checks and state updates when target within sight range.
+    // make npc's smart enough to know target is capable of outrunning us.   check near to far
+    switch(m_state) {
+        case NPCAI::State::Idle: {
+            // dunno yet; run the gambit
+            if (distSq <= (attack * attack)) {
+                if ((m_state == State::Engaged)
+                and (m_attackTarget == pTargetSE))
+                    return;
+                SetEngaged(pTargetSE);
+            } else if (distSq <= (chase * chase)) {
+                if ((m_state == State::Following)
+                and (m_attackTarget == pTargetSE))
+                    return;
+                SetFollowing(pTargetSE);
+            } else if (distSq <= (sight * sight)) {
+                if ((m_state == State::Chasing)
+                and (m_attackTarget == pTargetSE))
+                    return;
+                SetChasing(pTargetSE);
+            } else {
+                // Fallback safety
+                SetIdle();
+            }
+        } break;
+        case NPCAI::State::Engaged: {
+            // are we still within decent attack dist?
+            attack *= 1.1;
+            if (distSq <= (attack * attack)) {
+                if ((m_state == State::Engaged)
+                and (m_attackTarget == pTargetSE))
+                    return;
+            }
+            // nope, something moved.
+            SetFollowing(pTargetSE);
+        } break;
+        case NPCAI::State::Following: {
+            attack *= 0.85;
+            if (distSq <= (attack * attack)) {
+                SetEngaged(pTargetSE);
+                break;
+            }
+            if (distSq > (chase * chase)) {
+                SetChasing(pTargetSE);
+                break;
+            }
+            // target is still outside attack; continue
+        } break;
+        case NPCAI::State::Chasing: {
+            if (distSq <= (attack * attack)) {
+                SetEngaged(pTargetSE);
+            } else if (distSq <= (chase * chase)) {
+                SetFollowing(pTargetSE);
+            }
+            // target is still in chase range; continue
+        } break;
+
+        // do we have anything to do with the other states here? - dont think so yet...
+        case NPCAI::State::Assisting:
+        case NPCAI::State::Invalid:
+        case NPCAI::State::Passive:
+        case NPCAI::State::Wandering:
+        case NPCAI::State::Delay:
+        case NPCAI::State::WarpOut:
+        case NPCAI::State::WarpFollow: {
+        } break;
+    }
+
+    if ((m_state > State::Idle) and (!m_attackTimer.Enabled() or !m_missileTimer.Enabled()))
+        SetAttackTimers();
 
     if (is_log_enabled(NPC__TRACE))
         _log(NPC__TRACE, "%s(%u): CheckDistance:  target: %s(%u), state: %s, dist: %.0fm", \
@@ -1218,39 +1785,44 @@ void NPCAI::CheckDistance(SpaceEntity* pTargetSE) {
 
 // called from state::idle, state::wander, set*()
 void NPCAI::Target(SpaceEntity* pTargetSE) {
-    // passives that dont have weapons do not have locked targets attrib either
-    if (m_maxLockedTargets < 1)
-        return;
     // do a couple sanity checks...
-    if (pTargetSE == nullptr)
+    if ((m_maxLockedTargets < 1) or (pTargetSE == nullptr))
+        return;
+    if (m_state > State::Signaling)
         return;
     if (myNPC->TargetMgr()->IsTargeting(pTargetSE))
         return;
 
-    // determine if we are adding a target, changing targets, or just idle here....
-    switch (m_action) {
-        case NPCAI::Action::Invalid:
-        case NPCAI::Action::Passive: {
-            return;
-        } break;
-        case NPCAI::Action::Wandering: {
-        } break;
-        case NPCAI::Action::Idle: {
-        } break;
-        case NPCAI::Action::Attack: {
-        } break;
-        case NPCAI::Action::ArmorRep:
-        case NPCAI::Action::ShieldRep: {
-        } break;
-        case NPCAI::Action::Web:
-        case NPCAI::Action::EWar:
-        case NPCAI::Action::Scram: {
-        } break;
+    bool chasing = false;
+    double optimal = 0.0;
+    double attack  = 0.0;
+    double chase   = 0.0;
+
+    if (m_turretID > 0) {
+        // Turret or hybrid hull (live attributes pick up Tracking Disruptors automatically)
+        optimal = m_self->GetAttribute(AttrMaxRange).get_float();
+        const double falloff = m_self->GetAttribute(AttrFalloff).get_float();
+        const double effFalloff = (falloff > 0.0) ? falloff : (optimal * 0.25);
+
+        attack = optimal + effFalloff;
+        const double dbChase = m_self->GetAttribute(AttrEntityChaseMaxDistance).get_float();
+        chase  = (dbChase > attack) ? dbChase : (attack + effFalloff);
+    } else if (m_missileRange > 0.0) {
+        // Pure missile sniper (e.g., Pith Destroyer: maxRange == 0)
+        optimal = m_missileRange * 0.70;
+        attack  = m_missileRange * 0.85;
+        const double dbChase = m_self->GetAttribute(AttrEntityChaseMaxDistance).get_float();
+        chase   = (dbChase > attack) ? dbChase : m_missileRange;
     }
 
-    bool chase = false;
-    if (!myNPC->TargetMgr()->StartTargeting(pTargetSE, GetTargetingTime(), m_maxLockedTargets, m_sightRange, chase)) {
-        if (!chase) {
+    double dbSight = m_self->GetAttribute(AttrEntityAttackRange).get_float();
+    if (dbSight <= 0.0)
+        dbSight = chase * 2;
+
+    const double sight = std::max(dbSight, chase + optimal);
+
+    if (!myNPC->TargetMgr()->StartTargeting(pTargetSE, GetTargetingTime(), m_maxLockedTargets, sight, chasing)) {
+        if (!chasing) {
             if (is_log_enabled(NPC__AI_TRACE))
                 _log(NPC__AI_TRACE, "%s(%u): Targeting of %s(%u) failed and not chasing.  Returning to Idle.", \
                     myNPC->GetName(), myNPC->GetID(), pTargetSE->GetName(), pTargetSE->GetID());
@@ -1260,7 +1832,6 @@ void NPCAI::Target(SpaceEntity* pTargetSE) {
     }
 
     // new target, reset action and attack timers
-    m_action = NPCAI::Action::Idle;
     ClearAttackTimers();
     m_attackTarget = pTargetSE;
     CheckDistance(pTargetSE);
@@ -1269,7 +1840,7 @@ void NPCAI::Target(SpaceEntity* pTargetSE) {
 void NPCAI::CheckHomePoint() {
     // avoid roaming too far from warp-in point
     bool tooFar = false;
-    double distance = 1500.0;
+    double distanceSq = 5500.0 * 5500.0;
     Vector3d delta = m_homePoint - myNPC->GetPosition();
     double distSq = delta.LengthSq();
     switch (m_state) {
@@ -1277,20 +1848,20 @@ void NPCAI::CheckHomePoint() {
         case NPCAI::State::Passive:
         case NPCAI::State::Wandering: {
             // nothing going on here.  keep kinda close
-            if (distSq > m_falloffDistanceSq)
+            if (distSq > (distanceSq))
                 tooFar = true;
         } break;
         case NPCAI::State::Engaged:
         case NPCAI::State::Chasing:
         case NPCAI::State::Assisting: {
             // we are actively busy; not too concerned yet
-            if (distSq > m_sightRangeSq + m_sightRangeSq)
+            if (distSq > (distanceSq * 10))
                 tooFar = true;
         } break;
         case NPCAI::State::Fleeing:
         case NPCAI::State::Following:
         case NPCAI::State::Signaling: {
-            if (distSq > m_chaseRangeSq)
+            if (distSq > (distanceSq * 20))
                 tooFar = true;
         } break;
     }
@@ -1300,11 +1871,10 @@ void NPCAI::CheckHomePoint() {
         MoveData* mData = myNPC->GetMoveData();
         mData->Clear();
         mData->SetTargetPoint(m_homePoint);
-        mData->SetDesiredDistance(100);
-        mData->SetSpeed(m_cruiseSpeed);
+        mData->SetDesiredDistance(1000);
+        mData->UpdateSpeed(m_cruiseSpeed);
         BallPark::GotoPoint(mData);
     }
-
 }
 
 void NPCAI::Targeted(SpaceEntity* pTargetSE) {
@@ -1341,6 +1911,14 @@ void NPCAI::TargetLost(SpaceEntity* pTargetSE) {
 
     ClearTarget(pTargetSE);
 
+    if (m_stress) {
+        // determine what mode we're in, then decide on action
+        if (m_state == State::Idle)
+            return;
+        PickTarget();
+        return;
+    }
+
     if (!myNPC->SysBubble()->HasPlayers()) {
         SetIdle();
         return;
@@ -1363,7 +1941,7 @@ void NPCAI::TargetLost(SpaceEntity* pTargetSE) {
             if (is_log_enabled(NPC__AI_LOGIC))
                 _log(NPC__AI_TRACE, "%s(%u): Target %s(%u) lost, but more targets remain.", \
                     myNPC->GetName(), myNPC->GetID(), pTargetSE->GetName(), pTargetSE->GetID());
-            //PickTarget();
+            PickTarget();
         }
     }
 }
@@ -1375,52 +1953,19 @@ void NPCAI::TargetWarping(SpaceEntity* pSE) {
 }
 
 bool NPCAI::isValidTarget() {
-    // there will be more to this here...wip
-    SpaceEntity* pTarget = nullptr;
-    switch (m_action) {
-        case NPCAI::Action::Invalid:
-        case NPCAI::Action::Wandering:
-        case NPCAI::Action::Passive:
-        case NPCAI::Action::Idle: {
-            // these should not have a target
-            sLog.Warning("NPCAI", "%s(%u) is calling isValidTarget() from action: %s", \
-                    myNPC->GetName(), myNPC->GetID(), GetActionName(m_action));
-            if (m_attackTarget != nullptr)
-                ClearTarget(m_attackTarget);
-            if (m_actionTarget != nullptr)
-                ClearTarget(m_actionTarget);
-            return false;
-        } break;
-        case NPCAI::Action::Attack: {
-            // this should be attack target
-            pTarget = m_attackTarget;
-        } break;
-        case NPCAI::Action::Web:
-        case NPCAI::Action::Scram:
-        case NPCAI::Action::EWar:
-        case NPCAI::Action::ShieldRep:
-        case NPCAI::Action::ArmorRep: {
-            // these should be action target
-            pTarget = m_actionTarget;
-        } break;
-    }
-
-    if (pTarget == nullptr)
+    if (m_attackTarget == nullptr)
         return false;
 
-    if (pTarget->IsDead() or (pTarget->SysBubble() != myNPC->SysBubble())) {
-        ClearTarget(pTarget);
+    if (m_attackTarget->IsDead() or (m_attackTarget->SysBubble() != myNPC->SysBubble())) {
+        ClearTarget(m_attackTarget);
         return false;
     }
 
-    // do we need more checks here?  maybe later as system matures more...
     return true;
 }
 
 void NPCAI::ClearTarget(SpaceEntity* pTargetSE) {
     myNPC->TargetMgr()->ClearTarget(pTargetSE);
-
-    m_attackTime = 0;
 
     if (m_attackTarget == pTargetSE)
         m_attackTarget = nullptr;
@@ -1430,6 +1975,10 @@ void NPCAI::ClearTarget(SpaceEntity* pTargetSE) {
 }
 
 void NPCAI::ShipArrived(Client* pClient) {
+    for (auto& cur : m_moduleMap)
+  	if (cur.second.active)
+            SendGFX(cur.first, true, pClient);
+
     // see what we're doing first, then decide from there.
     /*
     if (droneMatchesEliteHunterProfile) {
@@ -1479,87 +2028,327 @@ void NPCAI::ShipArrived(Client* pClient) {
         case NPCAI::State::Invalid: {
         } break;
     }
-    /*   not sure if/when/how action will be used here yet.
-    switch (m_action) {
-        case NPCAI::Action::Invalid: {
-        } break;
-        case NPCAI::Action::Wandering: {
-        } break;
-        case NPCAI::Action::Idle: {
-        } break;
-        case NPCAI::Action::Attack: {
-        } break;
-        case NPCAI::Action::Passive: {
-        } break;
-        case NPCAI::Action::ShieldRep: {
-        } break;
-        case NPCAI::Action::ArmorRep: {
-        } break;
-        case NPCAI::Action::Web: {
-        } break;
-        case NPCAI::Action::Scram: {
-        } break;
-        case NPCAI::Action::EWar: {
-        } break;
-    }
-    */
 }
 
 void NPCAI::DoAction() {
-    // wandering npcs can target wrecks for 'wander orbit'.  dont shoot them
-    if ((m_attackTarget != nullptr) and m_attackTarget->IsWreckSE() and (m_actionTarget == nullptr))
-            return;
+    if (m_attackTarget == nullptr)
+        return;
 
-    // all actions here.  check for effect
-    // npc do single actions at a time, no matter how many 'modules' they have.
-    //   may change this later, if i can code circumstances to do so
-    //  maybe test npcs in area for action to avoid dupes (multiple ewar, etc)
-    switch (m_action) {
-        case NPCAI::Action::Idle: {
-            // not doing anything...this should not hit
-            return;
-        } break;
-        case NPCAI::Action::Attack: {
-            if (!myNPC->TargetMgr()->CanAttack())
-                return;
-            if (m_attackTimer.Check())
-                ShootTarget();
-            if (m_missileTimer.Check())
-                LaunchMissile(m_missileTypeID, m_attackTarget);
-        } break;
-        case NPCAI::Action::ArmorRep: {
-            // this can also be remote for advanced npc
-            if (m_armorRepairTimer.Check())
-                if (MakeRandomFloat() < m_armorRepairDelayChance)
-                    myNPC->UseArmorRepairer();
-        } break;
-        case NPCAI::Action::ShieldRep: {
-            // this can also be remote for advanced npc
-            if (m_shieldBoosterTimer.Check())
-                if (MakeRandomFloat() < m_shieldBoosterDelayChance)
-                    myNPC->UseShieldRecharge();
-        } break;
+    // Wandering NPCs can orbit wrecks without firing
+    if (m_attackTarget->IsWreckSE() and (m_actionTarget == nullptr))
+        return;
 
-        // these do not need re-up on every cycle.
-    /*  move to apply gfx on initial call.  will have to figure out how to stop gfx
-        case NPCAI::Action::Web:
-        case NPCAI::Action::EWar:
-        case NPCAI::Action::Scram: {
-            if (!myNPC->TargetMgr()->CanAttack())
-                return;
-            if (m_actionTimer.Check()) {
-                EffectTarget();
-            }
-        } break;
-    */
+    if (!myNPC->TargetMgr()->CanAttack())
+        return;
+
+            if ((m_turretID > 0) and m_attackTimer.Check()) {
+        ShootTarget();
+        if (m_stress)
+            sStressTest.RecordShot(myNPC);
+    }
+
+    if ((m_missileID > 0) and m_missileTimer.Check()) {
+        LaunchMissile(m_missileID, m_attackTarget);
+        if (m_stress)
+            sStressTest.RecordMissile(myNPC);
     }
 }
 
 void NPCAI::UseModule() {
-    // this will determine what target, what modules are available, check/set timers, call appropriate methods
-    _log(NPC__AI_LOGIC, "UseModule(); ");
+    if (m_moduleMap.empty() or (m_state <= NPCAI::State::Idle) or (m_state == NPCAI::State::WarpOut))
+        return;
 
-    // set effectID and m_actionTime and actionTarget here
+    for (auto& pair : m_moduleMap) {
+        const uint16 fxID = pair.first;
+        ModuleSlot& slot = pair.second;
+
+        switch (fxID) {
+            // Self-repairs are triggered by ReportDamage() and cycled in Process()
+            case EvE::GFXID::shieldBoosting:
+            case EvE::GFXID::entityShieldBoostingSmall:
+            case EvE::GFXID::entityShieldBoostingMedium:
+            case EvE::GFXID::entityShieldBoostingLarge:
+				// if !active return else if shield full then cancel else update
+            if (m_shieldBoosterTimer.Check())
+                    myNPC->UseShieldRecharge();
+				break;
+            case EvE::GFXID::armorRepair:
+            case EvE::GFXID::entityArmorRepairingSmall:
+            case EvE::GFXID::entityArmorRepairingMedium:
+            case EvE::GFXID::entityArmorRepairingLarge:
+				// if !active return else if armor full then cancel else update
+            if (m_armorRepairTimer.Check())
+                    myNPC->UseArmorRepairer();
+                break;
+
+            // Fleet Logistics
+            //case EvE::GFXID::NPCRemoteShieldBoost:
+            //case EvE::GFXID::NPCRemoteArmorRepair:
+            case EvE::GFXID::targetArmorRepair:
+            case EvE::GFXID::remoteHullRepair:
+                ProcessRemoteRepair(fxID, slot);
+                break;
+
+            // Tackle
+            case EvE::GFXID::warpScramble:
+            case EvE::GFXID::concordWarpScramble:
+            case EvE::GFXID::modifyTargetSpeed:
+            case EvE::GFXID::modifyTargetSpeed2:
+            case EvE::GFXID::concordModifyTargetSpeed:
+                ProcessTackle(fxID, slot);
+                break;
+
+            // EWAR & Cap Warfare
+            case EvE::GFXID::entitySensorDampen:
+            case EvE::GFXID::entityTrackingDisrupt:
+            case EvE::GFXID::entityCapacitorDrain:
+            case EvE::GFXID::energyDestabilization:
+            case EvE::GFXID::energyVampire:
+            case EvE::GFXID::ewTargetPaint:
+           // case EvE::GFXID::entityTargetJam:
+                ProcessEwar(fxID, slot);
+                break;
+        }
+    }
+}
+
+/*
+procmod {
+    if (m_armorRepairTimer.Check()) {
+	if (armor full)
+		cancel timer and return
+        if (MakeRandomFloat() < m_armorRepairDelayChance)
+            myNPC->UseArmorRepairer();
+    }
+    if (m_shieldBoosterTimer.Check()) {
+	if (shield full)
+		cancel timer and return
+        if (MakeRandomFloat() < m_shieldBoosterDelayChance)
+            myNPC->UseShieldRecharge();
+    }
+} */
+
+void NPCAI::ProcessTackle(uint16 fxID, ModuleSlot& slot) {
+    const bool isScram = (fxID == EvE::GFXID::warpScramble)
+                      or (fxID == EvE::GFXID::concordWarpScramble);
+
+    double range = 13000.0;
+    if (isScram) {
+        const double attrRange = m_self->GetAttribute(AttrWarpScrambleRange).get_double();
+        range = (attrRange > 100.0) ? attrRange : ((fxID == EvE::GFXID::concordWarpScramble) ? 24000.0 : 9000.0);
+    } else {
+        range = (fxID == EvE::GFXID::concordModifyTargetSpeed) ? 20000.0 : 13000.0;
+    }
+
+    // Check if current target is still valid, locked, and within 1.15x exit hysteresis
+    if (slot.active) {
+        const double exitRange = range * 1.15;
+        if ((slot.targetSE == nullptr)
+         or (slot.targetSE != m_attackTarget)
+         or slot.targetSE->IsDead()
+         or !myNPC->TargetMgr()->IsTargetLocked(slot.targetSE)
+         or ((slot.targetSE->GetPosition() - myNPC->GetPosition()).LengthSq() > (exitRange * exitRange))) {
+            // Remove tackle effect from slot.targetSE here
+            slot.active   = false;
+            slot.targetSE = nullptr;
+            slot.cycleTimer.Disable();
+            SendGFX(fxID, false);
+        }
+    }
+
+    // Activate when target is locked and inside entry range
+    if (!slot.active and (m_attackTarget != nullptr) and !m_attackTarget->IsDead()) {
+        if (myNPC->TargetMgr()->IsTargetLocked(m_attackTarget)
+        and ((m_attackTarget->GetPosition() - myNPC->GetPosition()).LengthSq() <= (range * range))) {
+            slot.targetSE = m_attackTarget;
+            slot.active   = true;
+            slot.cycleTimer.Start(slot.durationMs);
+            // Apply warp scramble strength or web speed factor to slot.targetSE here
+            SendGFX(fxID, true);
+        }
+    }
+}
+
+void NPCAI::ProcessRemoteRepair(uint16 fxID, ModuleSlot& slot) {
+    const double range = (m_size >= NPC::Size::BShip) ? 40000.0
+                       : (m_size >= NPC::Size::Cruiser) ? 25000.0 : 15000.0;
+    const double exitRangeSq = (range * 1.15) * (range * 1.15);
+
+    auto getHealthPct = [&](SpaceEntity* pEnt) -> float {
+        InventoryItemRef item = pEnt->GetSelf();
+        if (!item)
+            return 1.0f;
+        if (fxID == EvE::GFXID::NPCRemoteShieldBoost) {
+            const float cap = item->GetAttribute(AttrShieldCapacity).get_float();
+            return (cap > 0.0f) ? (item->GetAttribute(AttrShieldCharge).get_float() / cap) : 1.0f;
+        } else if (fxID == EvE::GFXID::remoteHullRepair) {
+            const float hp = item->GetAttribute(AttrHP).get_float();
+            return (hp > 0.0f) ? (1.0f - (item->GetAttribute(AttrDamage).get_float() / hp)) : 1.0f;
+        } else {
+            const float hp = item->GetAttribute(AttrArmorHP).get_float();
+            return (hp > 0.0f) ? (1.0f - (item->GetAttribute(AttrArmorDamage).get_float() / hp)) : 1.0f;
+        }
+    };
+
+    // 1. Validate existing rep target (keep cycling until >= 95% HP, dead, or out of range)
+    if (slot.active) {
+        if ((slot.targetSE == nullptr)
+         or slot.targetSE->IsDead()
+         or (slot.targetSE->SysBubble() != myNPC->SysBubble())
+         or ((slot.targetSE->GetPosition() - myNPC->GetPosition()).LengthSq() > exitRangeSq)
+         or (getHealthPct(slot.targetSE) >= 0.95f)) {
+            slot.active   = false;
+            slot.targetSE = nullptr;
+            slot.cycleTimer.Disable();
+            SendGFX(fxID, false);
+        } else if (slot.cycleTimer.Check()) {
+            // Apply one cycle of remote shield / armor / hull repair to slot.targetSE here
+        }
+        return;
+    }
+
+    // 2. Scan bubble for most damaged same-faction ally under 85% HP within range
+    std::vector<NPC*> npcVec;
+    myNPC->SysBubble()->GetNPCs(npcVec);
+
+    NPC* lowestAlly = nullptr;
+    float lowestPct = 0.85f;
+    const double rangeSq = range * range;
+    const uint32 myFaction = myNPC->GetWarFactionID();
+
+    for (NPC* pNPC : npcVec) {
+        if ((pNPC == nullptr) or (pNPC == myNPC) or pNPC->IsDead())
+            continue;
+        if (pNPC->GetWarFactionID() != myFaction)
+            continue;
+        if ((pNPC->GetPosition() - myNPC->GetPosition()).LengthSq() > rangeSq)
+            continue;
+
+        const float pct = getHealthPct(pNPC);
+        if (pct < lowestPct) {
+            lowestPct = pct;
+            lowestAlly = pNPC;
+        }
+    }
+
+    if (lowestAlly != nullptr) {
+        slot.targetSE = lowestAlly;
+        slot.active   = true;
+        slot.cycleTimer.Start(slot.durationMs);
+        // Apply initial cycle of remote repair (or wait for first cycle tick) & start beam GFX
+        SendGFX(fxID, true);
+    }
+}
+
+void NPCAI::ProcessEwar(uint16 fxID, ModuleSlot& slot) {
+    const bool isNeut = (fxID == EvE::GFXID::entityCapacitorDrain)
+                     or (fxID == EvE::GFXID::energyDestabilization)
+                     or (fxID == EvE::GFXID::energyVampire);
+
+    const double range = isNeut
+        ? ((m_size >= NPC::Size::BShip) ? 25000.0 : (m_size >= NPC::Size::Cruiser) ? 20000.0 : 15000.0)
+        : ((m_size >= NPC::Size::BShip) ? 70000.0 : (m_size >= NPC::Size::Cruiser) ? 50000.0 : 35000.0);
+    const double exitRangeSq = (range * 1.15) * (range * 1.15);
+
+    auto removeEwarDebuff = [&]() {
+        if ((slot.targetSE == nullptr) or slot.targetSE->IsDead() or (slot.appliedModifier == 0.0f)) {
+            slot.appliedModifier = 0.0f;
+            return;
+        }
+        InventoryItemRef tItem = slot.targetSE->GetSelf();
+        if (tItem) {
+            if (fxID == EvE::GFXID::ewTargetPaint) {
+                const float curSig = tItem->GetAttribute(AttrSignatureRadius).get_float();
+                tItem->SetAttribute(AttrSignatureRadius, std::max(1.0f, curSig - slot.appliedModifier), false);
+            } else if (fxID == EvE::GFXID::entityTrackingDisrupt) {
+                const float curRange = tItem->GetAttribute(AttrMaxRange).get_float();
+                tItem->SetAttribute(AttrMaxRange, curRange + slot.appliedModifier, false);
+            } else if (fxID == EvE::GFXID::entitySensorDampen) {
+                const float curLock = tItem->GetAttribute(AttrMaxTargetRange).get_float();
+                tItem->SetAttribute(AttrMaxTargetRange, curLock + slot.appliedModifier, false);
+            }
+        }
+        slot.appliedModifier = 0.0f;
+    };
+
+    // 1. Validate active EWAR link (target alive, locked, not immune, and within 1.15x exit range)
+    if (slot.active) {
+        if ((slot.targetSE == nullptr)
+         or (slot.targetSE != m_attackTarget)
+         or slot.targetSE->IsDead()
+         or slot.targetSE->IsImmuneToEWar()
+         or !myNPC->TargetMgr()->IsTargetLocked(slot.targetSE)
+         or ((slot.targetSE->GetPosition() - myNPC->GetPosition()).LengthSq() > exitRangeSq)) {
+            removeEwarDebuff();
+            slot.active   = false;
+            slot.targetSE = nullptr;
+            slot.cycleTimer.Disable();
+            SendGFX(fxID, false);
+            return;
+        }
+
+        // 2. Apply per-cycle effects (Cap Neut / Nosferatu & ECM jam rolls)
+        if (slot.cycleTimer.Check()) {
+            InventoryItemRef tItem = slot.targetSE->GetSelf();
+            if (isNeut and tItem) {
+                float drainAmt = m_self->GetAttribute(AttrEntityCapacitorDrainAmount).get_float();
+                if (drainAmt <= 0.0f)
+                    drainAmt = (m_size >= NPC::Size::BShip) ? 300.0f : (m_size >= NPC::Size::Cruiser) ? 120.0f : 40.0f;
+                const float curCap = tItem->GetAttribute(AttrCapacitorCharge).get_float();
+                const float actualDrain = std::min(curCap, drainAmt);
+                tItem->SetAttribute(AttrCapacitorCharge, curCap - actualDrain, false);
+                if (fxID == EvE::GFXID::energyVampire) {
+                    const float maxCap = m_self->GetAttribute(AttrCapacitorCapacity).get_float();
+                    const float myCap  = m_self->GetAttribute(AttrCapacitorCharge).get_float();
+                    m_self->SetAttribute(AttrCapacitorCharge, std::min(maxCap, myCap + actualDrain), false);
+                }
+            } /*else if (fxID == EvE::GFXID::entityTargetJam) {
+                // Roll ECM jam chance (clamped to <= 0.65f so single rats cannot permajam)
+				entityTargetJamDurationChance
+                const float jamChance = (m_size >= NPC::Size::BShip) ? 0.45f : (m_size >= NPC::Size::Cruiser) ? 0.30f : 0.20f;
+                if ((MakeRandomFloat() <= jamChance) and (slot.targetSE->TargetMgr() != nullptr)) {
+                    slot.targetSE->TargetMgr()->ClearAllTargets();
+                    if (slot.targetSE->IsNPCSE())
+                        static_cast<NPC*>(slot.targetSE)->GetAI()->SetIdle();
+                }
+            }*/
+        }
+        return;
+    }
+
+    // 3. Activate when target is locked, non-immune, and inside entry range
+    if ((m_attackTarget == nullptr) or m_attackTarget->IsDead() or m_attackTarget->IsImmuneToEWar())
+        return;
+    if (!myNPC->TargetMgr()->IsTargetLocked(m_attackTarget))
+        return;
+    if ((m_attackTarget->GetPosition() - myNPC->GetPosition()).LengthSq() > (range * range))
+        return;
+
+    InventoryItemRef tItem = m_attackTarget->GetSelf();
+    slot.targetSE = m_attackTarget;
+    slot.active   = true;
+    slot.appliedModifier = 0.0f;
+    slot.cycleTimer.Start(slot.durationMs);
+
+    // Apply continuous cycle debuffs (Target Painter, Tracking Disruptor, Sensor Dampener)
+    if (tItem) {
+        if (fxID == EvE::GFXID::ewTargetPaint) {
+            const float curSig = tItem->GetAttribute(AttrSignatureRadius).get_float();
+            slot.appliedModifier = curSig * 0.25f;
+            tItem->SetAttribute(AttrSignatureRadius, curSig + slot.appliedModifier, false);
+        } else if (fxID == EvE::GFXID::entityTrackingDisrupt) {
+            const float curRange = tItem->GetAttribute(AttrMaxRange).get_float();
+            slot.appliedModifier = curRange * 0.30f;
+            tItem->SetAttribute(AttrMaxRange, std::max(500.0f, curRange - slot.appliedModifier), false);
+        } else if (fxID == EvE::GFXID::entitySensorDampen) {
+            const float curLock = tItem->GetAttribute(AttrMaxTargetRange).get_float();
+            slot.appliedModifier = curLock * 0.30f;
+            tItem->SetAttribute(AttrMaxTargetRange, std::max(2000.0f, curLock - slot.appliedModifier), false);
+        }
+    }
+
+    SendGFX(fxID, true);
+}
 
     // multiple other effect types for npcs.  get from type().HasEffect(fxID)
     // effects are listed in EVE_Effects.h
@@ -1710,67 +2499,58 @@ entityWarpScrambleChance				Chance of entity warp scrambling it's target.
 
     */
 
-}
-
-// working code copied from droneAI and modified for NPC.
-void NPCAI::SendGFX(Client* pClient /*nullptr*/) {
-    // TODO:  make note that this sends start/stop based on NPC's current action status.
-    if (m_effectID < 1) {
+// will have to update system to send effectID to this also, as new player nor npc know what effectID is on repeat.
+// gfx code modified for NPCs using 'real' turret/charge typeIDs
+void NPCAI::SendGFX(uint16 gfxID, bool start/*false*/, Client* pClient /*nullptr*/) {
+    if (gfxID < 1) {
         // not necessarily an error.  just make note
         if (is_log_enabled(NPC__WARNING))
-            _log(NPC__WARNING, "SendGFX(): m_effectID < 1 for typeID:%u (%s/%u).", \
-                myNPC->GetTypeID(), myNPC->GetName(), myNPC->GetID());
+            _log(NPC__WARNING, "SendGFX(): gfxID < 1 for %s(%u) - (%s/%u).", \
+                myNPC->GetSelf()->name(), myNPC->GetTypeID(), myNPC->GetName(), myNPC->GetID());
         return;
     }
 
+    // get fx data
+    auto itr = m_moduleMap.find(gfxID);
+    if (itr == m_moduleMap.end())
+        return;
+
+    int32 moduleTypeID = itr->second.moduleTypeID;
+    int32 chargeTypeID = itr->second.chargeTypeID;
+    SpaceEntity* pTargetSE = itr->second.targetSE;
+
+    if (pTargetSE == myNPC)
+        pTargetSE = nullptr;
+    if (moduleTypeID == 0)
+        moduleTypeID = myNPC->GetTypeID();
+
     int32 repeat = 0;
-    bool active = false, start = false;
-    if (m_action > NPCAI::Action::Wandering) {
-        start = true;
-        active = true;
+    if (start)
         repeat = 20000;
-    }
 
-    bool sendTurret = false;
-    int32 duration = m_attackSpeed;
-    int64 startTime = m_attackTime;
-    SpaceEntity* pTargetSE = m_attackTarget;
+    std::string guidStr = sFxDataMgr.GetEffectGuid(gfxID);
+    if (is_log_enabled(NPC__AI_MESSAGE)) {
+        if (pClient == nullptr) {
+            // we dont want this spamming logs on EVERY player added to bubble
 
-    // or can use (m_action > attack) here
-    switch (m_effectID) {
-        case EvE::GFXID::targetAttack:
-        case EvE::GFXID::projectileFired:
-        case EvE::GFXID::projectileFiredForEntities: {
-            if (m_turretID > 0)
-                sendTurret = true;
-            // missiles and turrets do not send startTime
-            startTime = 0;
-        } break;
-        default: {
-            // not pewpew - set data for action
-            duration = m_actionSpeed;
-            startTime = m_actionTime;
-            pTargetSE = m_actionTarget;
-        } break;
-    }
-
-    if (active and (pTargetSE == nullptr)) {
-        // not necessarily an error.  just make note
-        if (is_log_enabled(NPC__WARNING))
-            _log(NPC__WARNING, "SendGFX(): %s(%u) - %s and pTargetSE == nullptr.", \
-                myNPC->GetName(), myNPC->GetID(),  GetStateName(m_state));
-    }
-
-    std::string guidStr = sFxDataMgr.GetEffectGuid(m_effectID);
-    if (is_log_enabled(NPC__MESSAGE)) {
-        if (active) {
-            sLog.Green("NPCAI", "starting %s(%u) GFX for %s(%u);  repeat:%i", \
-                guidStr.c_str(), m_effectID, myNPC->GetName(), myNPC->GetID(), repeat);
+        if (start) {
+            std::string chargeType = "";
+            if (chargeTypeID > 0) {
+                chargeType += "(loaded with ";
+                chargeType += sDataMgr.GetTypeName(chargeTypeID);
+                chargeType += ")";
+            }
+            sLog.Green("NPCAI::GFX", " %s(%u); starting %s(%u) using %s %s ", \
+                myNPC->GetName(), myNPC->GetID(), guidStr.c_str(), gfxID, \
+                sDataMgr.GetTypeName(moduleTypeID), chargeType.c_str());
         } else {
-            sLog.Warning("NPCAI", "stopping %s(%u) GFX for %s(%u)", \
-                guidStr.c_str(), m_effectID, myNPC->GetName(), myNPC->GetID());
+            sLog.Warning("NPCAI::GFX", " %s(%u): stopping %s(%u)", \
+                myNPC->GetName(), myNPC->GetID(), guidStr.c_str(), gfxID);
+        }
         }
     }
+
+    const int64 npcOffset = static_cast<int64>(myNPC->GetID() - 750000000);
 
         /*  still working on these...(from activemodule code)
          * !start - remove effect
@@ -1779,27 +2559,28 @@ void NPCAI::SendGFX(Client* pClient /*nullptr*/) {
          * !repeat - start TOGGLE event (turn off with !start)
          */
     OnSpecialFX14 effect;
-        effect.entityID         = myNPC->GetID();
-        effect.moduleID         = myNPC->GetID();                       // npc UID
-        effect.moduleTypeID     = myNPC->GetTypeID();                   // npc typeID
-        effect.targetID         = (pTargetSE == nullptr ? PyStatic.NewNone() : new PyInt(pTargetSE->GetID()));
-        effect.otherTypeID      = PyStatic.NewNone();                   // charge typeID
+        effect.entityID         = myNPC->GetID();                       // npc UID
+        effect.moduleID = kFakeItemBase + (npcOffset << 16) + static_cast<int64>(gfxID);               // unique 'module' id to allow client to pair <shipID, moduleID> in fxSequencer properly
+        effect.moduleTypeID     = moduleTypeID;  // module or npc typeID
+        effect.targetID         = (pTargetSE == nullptr) ? PyStatic.NewNone() : new PyInt(pTargetSE->GetID());
+        effect.otherTypeID      = (chargeTypeID == 0) ? PyStatic.NewNone() : new PyInt(chargeTypeID); // charge typeID
         effect.area             = PyStatic.mtList();                    // may be used later.  advanced data
         effect.guid             = std::move(guidStr);                   // based on m_effectID  (effect.xxx)
-        effect.isOffensive      = sFxDataMgr.isOffensive(m_effectID);   // bool
+        effect.isOffensive      = sFxDataMgr.isOffensive(gfxID);        // bool
         effect.start            = start;                                // int bool
-        effect.active           = active;                               // int bool
-        effect.duration         = duration;                             // in ms
+        effect.active           = itr->second.active;                   // int bool
+        effect.duration         = itr->second.durationMs;               // in ms
         effect.repeat           = repeat;                               // npc repeat? yes
-        effect.startTime        = startTime;
-        effect.graphicInfo      = (sendTurret ? new PyInt(m_turretID) : PyStatic.NewNone());
+        effect.startTime        = itr->second.startTime;                // starting as logged/noted
+        effect.graphicInfo      = PyStatic.NewNone();                   // always none for npc
     PyTuple *up = effect.Encode();
     if (is_log_enabled(EFFECTS__DUMP_NPC))
         up->Dump(EFFECTS__DUMP_NPC, "");
 
+
     //  this is for fx that dont have to resend on every cycle (reppers/tackle)
     if (pClient == nullptr) {
-        myNPC->SysBubble()->BubblecastDestinyUpdate(&up, "NPC GFX Bcast");
+        myNPC->SysBubble()->BubblecastUpdate(&up, "NPC GFX Bcast");
     } else {
         // this is to update new ship in bubble with active gfx or all ships with gfx that send on every cycle
         pClient->QueueDestinyUpdate(&up);
@@ -1812,14 +2593,27 @@ void NPCAI::ReportDamage(uint8 type, SpaceEntity* pSourceSE) {
     if ((pSourceSE == nullptr) or (pSourceSE == myNPC) or (pSourceSE->IsDead()))
         return;
 
-    if (is_log_enabled(NPC__AI_LOGIC))
-        _log(NPC__AI_LOGIC, "ReportDamage: %s(%u) has %s.", \
+    if (m_stress) {
+        SystemBubble* pBubble = myNPC->SysBubble();
+        if (pBubble == nullptr) {
+            // make note here?
+            SetIdle();
+            return;
+        }
+
+        if (sStressTest.GetMode(pBubble->GetID()) < StressTestMgr::Mode::Orbit) {
+            SetIdle();
+            return;
+        }
+    }
+
+    if (is_log_enabled(NPC__AI_MESSAGE))
+        _log(NPC__AI_MESSAGE, "ReportDamage: %s(%u) has %s.", \
             myNPC->GetName(), myNPC->GetID(), sDataMgr.GetDmgRptName(type));
 
     if (m_state == NPCAI::State::Chasing) {
         if ((pSourceSE != nullptr) and (m_attackTarget == pSourceSE)) {
             // npc taking damage from chase target.  cancel duration timer
-            m_attackTime = 0;
             // so currently we are ignoring damage taken while chasing...maybe call help after x amt damage?
             return;
         }
@@ -1846,12 +2640,13 @@ void NPCAI::ReportDamage(uint8 type, SpaceEntity* pSourceSE) {
         } break;
         case Dmg::Type::ArmorHalf:
         case Dmg::Type::ArmorZero: {
-            if (m_action == NPCAI::Action::Passive) {
+            if (m_state == NPCAI::State::Passive) {
                 // call for more help
                 SetSignaling(pSourceSE);
                 return;
             }
             // if npc cant rep, this will never hit
+                if (MakeRandomFloat() < m_armorRepairDelayChance)
             if (sConfig.npc.UseRepair and (m_armorRepairDuration > 0) and !m_armorRepairTimer.Enabled()) {
                 //TODO:  need to know what fxID they using here.
                 m_effectID = EvE::GFXID::armorRepair;    // this is hacked for now.
@@ -1859,7 +2654,7 @@ void NPCAI::ReportDamage(uint8 type, SpaceEntity* pSourceSE) {
                 m_actionTime = GetFileTimeNow();
                 // update to target self
                 m_actionTarget = myNPC;
-                SendGFX();
+                SendGFX(m_effectID, true);
                 m_armorRepairTimer.Start(m_armorRepairDuration);
             }
         } break;
@@ -1868,12 +2663,13 @@ void NPCAI::ReportDamage(uint8 type, SpaceEntity* pSourceSE) {
             // if we were chasing on a timer, negate timer
             m_chaseTimeEnd = 0;
 
-            if (m_action == NPCAI::Action::Passive) {
+            if (m_state == NPCAI::State::Passive) {
                 // call for help
                 SetSignaling(pSourceSE);
                 // most passives can boost, so fall thru to set timer
             }
             // if npc cant boost, this will never hit
+                if (MakeRandomFloat() < m_shieldBoosterDelayChance)
             if (sConfig.npc.UseRegen and (m_shieldBoosterDuration > 0) and  !m_shieldBoosterTimer.Enabled()) {
                 // is this self or remote or both?   to test...
                 //TODO:  need to know what fxID they using here.
@@ -1881,20 +2677,16 @@ void NPCAI::ReportDamage(uint8 type, SpaceEntity* pSourceSE) {
                 m_actionSpeed = m_shieldBoosterDuration;
                 m_actionTime = GetFileTimeNow();
                 m_actionTarget = myNPC;
-                SendGFX();
+                SendGFX(m_effectID, true);
                 m_shieldBoosterTimer.Start(m_shieldBoosterDuration);
             }
         } break;
     }
-
-    // if currently shooting, reset turretID and fxID
-    /*  this isnt gonna work right///
-    if (m_attackTimer.Enabled())
-        m_effectID = sFxDataMgr.GetDefault(m_self->typeID());
-    */
 }
 
 void NPCAI::ShootTarget() {
+// this may not be right here...
+	SendGFX(m_effectID);
     Damage d(myNPC,
              m_self,
              TurretMath::GetNPCToHit(myNPC, m_attackTarget)
@@ -1919,12 +2711,6 @@ void NPCAI::EffectTarget() {
 
     // set proper fxID
     uint16 activeFxID = 0;
-    if (m_action == NPCAI::Action::Web)
-        activeFxID = EvE::GFXID::newEwTestsdecreaseTargetSpeed;
-    if (m_action == NPCAI::Action::Scram)
-        activeFxID = EvE::GFXID::warpScramble;
-    if (m_action == NPCAI::Action::EWar)
-        activeFxID = EvE::GFXID::entitySensorDampen;
     /*
     NPCGroupShieldAssist =   4686,     // effects.ElectronicAttributeModifyActivate
     NPCGroupSpeedAssist =   4687,     // effects.ElectronicAttributeModifyActivate
@@ -1932,9 +2718,8 @@ void NPCAI::EffectTarget() {
     NPCGroupArmorAssist =   4689,     // effects.ElectronicAttributeModifyActivate
     */
     if (activeFxID > 0) {
-        m_effectID = activeFxID;
         m_actionTime = GetFileTimeNow();
-        SendGFX();
+        SendGFX(activeFxID);
     }
 
 }
@@ -1952,42 +2737,6 @@ void NPCAI::Assist(SpaceEntity* pTargetSE) {
     _log(NPC__AI_LOGIC, "Assist(); ");
 
 }
-
-// not used yet
-// this is called from ?
-void NPCAI::Heal() {
-    // relocate after completion
-    _log(NPC__AI_LOGIC, "Heal(); ");
-
-    std::vector<NPC*> npcVec;
-    myNPC->SysBubble()->GetNPCs(npcVec);
-    // would this need to check faction?  would we have multi-faction npcs in same bubble?  except missions?
-
-    NPC* lowestAlly = nullptr;
-    float lowestHealthPct = 1.0f;
-
-    for (NPC* pNPC : npcVec) {
-        if ((pNPC == nullptr) or pNPC->IsDead() /*or pNPC == myNPC*/)
-            continue;
-        if (!InSightRange(pNPC))
-            continue;
-
-        // test what this npc can do...armor/shield rep
-        float curDmgPct = pNPC->GetSelf()->GetAttribute(AttrArmorDamage).get_float()
-                                / pNPC->GetSelf()->GetAttribute(AttrArmorHP).get_float();
-        if (curDmgPct > lowestHealthPct) {
-            lowestHealthPct = curDmgPct;
-            lowestAlly = pNPC;
-        }
-    }
-
-    if ((lowestAlly != nullptr) and (lowestHealthPct < 0.85f)) { // Assist if under 85% health
-        m_actionTarget = lowestAlly;
-        m_action = NPCAI::Action::ArmorRep; // Toggle your active status
-        EffectTarget(); // Execute the remote repair engine logic loop!
-    }
-}
-
 
 void NPCAI::LaunchMissile(uint16 typeID, SpaceEntity* pTargetSE) {
     if ((typeID == 0) or (pTargetSE == nullptr))
@@ -2011,7 +2760,7 @@ void NPCAI::MissileLaunched(Missile* pMissile) {
         LaunchMissile(EVEDB::invTypes::DefenderI, pMissile); // defender missile
 }
 
-uint16 NPCAI::GetTargetingTime() {
+uint16 NPCAI::GetTargetingTime() const {
     uint16 targetTime = (m_self->GetAttribute(AttrScanSpeed).get_uint32());
     // if target time not defined (~1/2 are), use npc size to set lock time
     if (targetTime < 1500) {
@@ -2056,57 +2805,30 @@ uint16 NPCAI::GetTargetingTime() {
 void NPCAI::DisableRepTimers(bool shield/*true*/, bool armor/*true*/) {
     if (shield) {
         // get right fxID once coded
-        m_effectID = EvE::GFXID::shieldBoosting;  //this is hacked for now.
         m_actionSpeed = -1;
-        SendGFX();
+        SendGFX(EvE::GFXID::shieldBoosting); //this is hacked for now.
         m_shieldBoosterTimer.Disable();
     }
 
     // only 2 named angel rats do armor rep; they also do boost
     if (armor) {
-        m_effectID = EvE::GFXID::armorRepair;  //this is hacked for now.
         m_actionSpeed = -1;
-        SendGFX();
+        SendGFX(EvE::GFXID::armorRepair); //this is hacked for now.
         m_armorRepairTimer.Disable();
     }
-
-    m_effectID = 0;
-
-    // remove from bubble gfx map
-    myNPC->SysBubble()->RemoveNPC(myNPC);
-
-    /*  this isnt gonna work right
-    // if currently shooting, reset turretID and fxID
-    if (m_attackTimer.Enabled())
-        m_effectID = sFxDataMgr.GetDefault(m_self->typeID());
-    */
 }
 
 void NPCAI::SetAttackTimers() {
     //set missiles (if available) first in case of early return on timer check
-    if (!m_missileTimer.Enabled() and (m_missileTypeID > 0))
+    if (!m_missileTimer.Enabled() and (m_missileLaunchSpeed > 0))
         m_missileTimer.Start(m_missileLaunchSpeed);
 
     if (m_attackTimer.Enabled()) {
-        if (is_log_enabled(NPC__AI_LOGIC))
+        if (0 and is_log_enabled(NPC__AI_LOGIC))
             _log(NPC__AI_LOGIC, "SetAttackTimers() - %s(%u) m_attackTimer already enabled for fxid %u with %ums left.", \
                 myNPC->GetName(), myNPC->GetID(), m_effectID, m_attackTimer.GetRemainingTime());
         return;
     }
-
-	/*  i dont think we need this here anymore....
-    switch (m_effectID) {
-        case EvE::GFXID::targetAttack:  // effects.laser
-        case EvE::GFXID::projectileFired:
-        case EvE::GFXID::projectileFiredForEntities: {
-            m_attackSpeed = m_self->GetAttribute(AttrSpeed).get_int();
-        } break;
-
-        default: {
-            _log(NPC__WARNING, "SetAttackTimers() - %s(%u) has no effectID", myNPC->GetName(), myNPC->GetID());
-            return;
-        } break;
-    } */
 
     // do we need msg on att speed < 100ms?
     if (m_attackSpeed < 1000)
@@ -2114,19 +2836,18 @@ void NPCAI::SetAttackTimers() {
 
     // set timer
     m_attackTimer.Start(m_attackSpeed);
-    SendGFX();
+	// dont start yet...gotta verify targlock first.
+    //SendGFX();
 
     if (is_log_enabled(NPC__AI_LOGIC))
-        _log(NPC__AI_LOGIC, "SetAttackTimers() - %s(%u) m_attackTimer set to %ims.  fxid: %u(%s), turretID: %u", \
+        _log(NPC__AI_LOGIC, "SetAttackTimers() - %s(%u) m_attackTimer set to %ims.  fxid: %u(%s)", \
             myNPC->GetName(), myNPC->GetID(), m_attackSpeed, m_effectID, \
-            sFxDataMgr.GetEffectName(m_effectID).c_str(), m_turretID);
+            sFxDataMgr.GetEffectName(m_effectID).c_str());
 }
 
 // not used yet.  will need more thought
 void NPCAI::SetActionTimers() {
     // model after SetAttackTimers()
-    if (m_effectID == 0)
-        m_effectID = 0;  // may have to hard-code these
 
     // may get complicated based on npc abilities
     if (m_actionTimer.Enabled()) {
@@ -2199,12 +2920,12 @@ void NPCAI::SetActionTimers() {
     m_actionTimer.Start(m_actionSpeed);
 
     if (is_log_enabled(NPC__AI_LOGIC))
-        _log(NPC__AI_LOGIC, "SetActionTimers() - %s(%u) m_actionTimer set to %ims.  fxid: %u(%s), turretID: %u", \
+        _log(NPC__AI_LOGIC, "SetActionTimers() - %s(%u) m_actionTimer set to %ims.  fxid: %u(%s)", \
             myNPC->GetName(), myNPC->GetID(), m_actionSpeed, m_effectID,  \
-            sFxDataMgr.GetEffectName(m_effectID).c_str(), m_turretID);
+            sFxDataMgr.GetEffectName(m_effectID).c_str());
 
     //  these may repeat.  to test once coded
-    SendGFX();
+    SendGFX(m_effectID);
 }
 
 // TODO:  make note on this method to have new action set BEFORE calling because this calls SendGFX() which sends start/stop based on NPC's current action status
@@ -2212,7 +2933,7 @@ void NPCAI::ClearAttackTimers() {
     if (m_actionTimer.Enabled()) {
         // this was active.  cancel gfx
         //TODO: this will need update to cancel right gfx once coded
-        SendGFX();
+        SendGFX(m_effectID);
         m_effectID = 0;
     }
 
@@ -2221,17 +2942,14 @@ void NPCAI::ClearAttackTimers() {
     m_attackTimer.Disable();
     m_missileTimer.Disable();
     m_beginFindTarget.Disable();
-    // remove from bubble gfx map
-    myNPC->SysBubble()->RemoveNPC(myNPC);
 }
 
 // TODO:  make note on this method to have new action set BEFORE calling because this calls SendGFX() which sends start/stop based on NPC's current action status
 void NPCAI::ClearAllTimers() {
-    // only called by SetIdle()
+// loop thru all modules and cancel as required (where active=true)
     if (m_actionTimer.Enabled()) {
         // this was active.  cancel gfx
         //SendGFX();
-        m_effectID = 0;
     }
     m_attackSpeed = 0;
     m_chaseTimeEnd = 0;
@@ -2242,85 +2960,249 @@ void NPCAI::ClearAllTimers() {
     m_beginFindTarget.Disable();
     m_armorRepairTimer.Disable();
     m_shieldBoosterTimer.Disable();
-    // remove from bubble gfx map
-    myNPC->SysBubble()->RemoveNPC(myNPC);
 }
 
+// helper method to update speed and modifiers on npcs
 void NPCAI::ChangeSpeed() {
-    // helper method to add/remove mwd speed on npcs
-    // start with default sigRad
-    float sigRadius = m_self->GetDefaultAttribute(AttrSignatureRadius).get_float();
-    double mass = m_self->GetDefaultAttribute(AttrMass).get_double();
-    uint16 speed = m_cruiseSpeed;
-    uint16 maxSpeed = m_cruiseSpeed;
+    SpaceEntity* pTargetSE;
+    // this needs more work to make these checks smarter....
+    if (m_attackTarget != nullptr) {
+        pTargetSE = m_attackTarget;
+    } else if (m_actionTarget != nullptr) {
+        pTargetSE = m_actionTarget;
+    } else {
+        // should things be reset to default here?
+        return;
+    }
 
-    // modify sigRad based on set speed (full mwd speed = full modifier)
-    // npc dont have AttrEntityMaxVelocitySignatureRadiusMultiplier
+    const float baseSigRad = m_self->GetDefaultAttribute(AttrSignatureRadius).get_float();
+    const double baseMass  = m_self->GetDefaultAttribute(AttrMass).get_double();
+
+    double mass      = baseMass;
+    float sigRadius  = baseSigRad;
+    float speed      = static_cast<float>(m_cruiseSpeed);
+    float maxSpeed   = static_cast<float>(m_maxSpeed);
     float multiplier = m_sigRadModifier;
 
-    //  increase sig radius and speed
+    Vector3d delta = pTargetSE->GetPosition() - myNPC->GetPosition();
+    double distSq = delta.LengthSq();
+
+    MoveData* tData = pTargetSE->GetMoveData(); // should never be null
+
     switch (m_state) {
-        case NPCAI::State::Chasing: {
-            speed = m_maxSpeed;
-            maxSpeed = m_maxSpeed;
-        } break;
-        case NPCAI::State::Fleeing: {
-            speed = m_maxSpeed / 2;
-            maxSpeed = m_maxSpeed / 2;
-            multiplier *= (speed / m_maxSpeed);
-        } break;
-        case NPCAI::State::Following: {
-            speed = m_maxSpeed / 4;
-            maxSpeed = m_maxSpeed / 4;
-            multiplier *= (speed / m_maxSpeed);
+        case NPCAI::State::Assisting: {
+            // we should match target speed, if able
+            speed = tData->GetMaxSpeed() * tData->GetUSF();
+            if (speed > maxSpeed) {
+                _log(NPC__AI_MESSAGE, "%s cannot keep up with target %s while assisting. Returning to Idle.", \
+                        myNPC->GetName(), pTargetSE->GetName());
+                // this is a problem...we'll need a method to decide what to do here
+                SetIdle();
+                return;
+            }
         } break;
         case NPCAI::State::Signaling: {
-            speed = m_cruiseSpeed * 2;
-            maxSpeed = m_cruiseSpeed * 2;
-            multiplier *= (speed / m_maxSpeed);
+            speed *= 2.0f;
+            // this should probably be changed, but test for now...
+            multiplier *= 0.85;
         } break;
-        case NPCAI::State::Idle:
-        case NPCAI::State::Wandering: {
-            speed = m_cruiseSpeed / 2;
-            maxSpeed = m_cruiseSpeed / 2;
-            multiplier *= (speed / m_cruiseSpeed);
+        case NPCAI::State::Engaged:
+        case NPCAI::State::Chasing:
+        case NPCAI::State::Fleeing:
+        case NPCAI::State::Following: {
+            double optimal = 0.0;
+            double attack  = 0.0;
+            double chase   = 0.0;
+
+            if (m_turretID > 0) {
+                // Turret or hybrid hull (live attributes pick up Tracking Disruptors automatically)
+                optimal = m_self->GetAttribute(AttrMaxRange).get_float();
+                const double falloff = m_self->GetAttribute(AttrFalloff).get_float();
+                const double effFalloff = (falloff > 0.0) ? falloff : (optimal * 0.25);
+
+                attack = optimal + effFalloff;
+                const double dbChase = m_self->GetAttribute(AttrEntityChaseMaxDistance).get_float();
+                chase  = (dbChase > attack) ? dbChase : (attack + effFalloff);
+            } else if (m_missileRange > 0.0) {
+                // Pure missile sniper (e.g., Pith Destroyer: maxRange == 0)
+                optimal = m_missileRange * 0.70;
+                attack  = m_missileRange * 0.85;
+                const double dbChase = m_self->GetAttribute(AttrEntityChaseMaxDistance).get_float();
+                chase   = (dbChase > attack) ? dbChase : m_missileRange;
+            }
+
+            double dbSight = m_self->GetAttribute(AttrEntityAttackRange).get_float();
+            if (dbSight <= 0.0)
+                dbSight = chase * 2;
+
+            const double sight = std::max(dbSight, chase + optimal);
+
+            double optimalSq = optimal * optimal; //max range
+            double optimal2Sq = optimal * optimal * 4;
+            double attackSq = attack * attack;    // optimal + falloff
+
+            if (optimal2Sq > attackSq)
+                std::swap(optimal2Sq, attackSq);
+
+            // run near-to-far
+            if (distSq <= optimalSq) {
+                // we are well within attack range...slow down a bit
+                speed *= 0.9f;
+                multiplier *= 0.31f; //1.86
+            } else if (distSq <= optimal2Sq) {
+                speed = EvE::min(maxSpeed, speed * 1.2f);  // speed up a little to get closer
+                multiplier *= 0.5f; //3.0
+            } else if (distSq <= attackSq) {
+                speed = EvE::min(maxSpeed, std::max(maxSpeed * 0.5f, speed * 1.5f));
+                multiplier *= 0.75f; //4.0
+            } else if (distSq <= (chase * chase)) {
+                speed = maxSpeed * 0.75f;
+                multiplier *= 0.9f; //5.4
+            } else if (distSq <= (sight * sight)) {
+                speed = maxSpeed;  //6.0
+                // full modifier here
+            } else {
+                // are we actively chasing something?
+                if (m_state == State::Chasing)
+                    return;
+                // outside sight range.  reset to lazy-wander (set idle here?)
+                speed *= 0.5f;
+                multiplier *= 0.25f; //1.5
+                SetIdle();
+            }
         } break;
+        default:
+            // covers Passive, Wandering, Delay, WarpOut, WarpFollow
+            // set to cruise speed and 'default' mods
+            break;
     }
-    //  other states default to cruise speed
 
-    const float speedRatio = (m_maxSpeed > 0 ? (static_cast<float>(speed) / static_cast<float>(m_maxSpeed)) : 0.0f);
+    MoveData* mData = myNPC->GetMoveData(); // should never be null
+    if (mData == nullptr)
+        return;
 
-    if (speed > m_cruiseSpeed) {
-        // if npc is running higher than cruise speed, modify sigRad.
-        // this also affect mass/agility like player ships
-        multiplier *= speedRatio;
-        if (multiplier > 0.05f) {
-            sigRadius *= multiplier;
+    // determine how close we are to 'new' speed to see if speed is actually changing.
+    // whats a 'good' threshold here?  7-1/2%?  we dont wanna spam players
+    const bool speedChanged = std::abs(mData->GetUSF() - (speed / maxSpeed)) > 0.075f;
+
+    if (speedChanged) {
+        // modify sigRad and mass based on set speed (full mwd speed = full modifier)
+        // npc dont have AttrEntityMaxVelocitySignatureRadiusMultiplier, so this 'corrects' it.
+        sigRadius *= multiplier; // 1.5 - 6.0
+        // Simulate AB/MWD mass addition when actively boosting above cruise speed
+        mass *= (0.5 * multiplier); // 0.75 - 3.0  except advanced.
+
+        if (mass < baseMass)
+            mass = baseMass;
+
+        if (mass != m_self->GetAttribute(AttrMass).get_double()) {
+            // if mass changed, update ship vars too
+            m_self->SetAttribute(AttrMass, mass, false);
+            mData->SetAgilityInertia();
         }
+
+        m_self->SetAttribute(AttrSignatureRadius, sigRadius, false);
     }
 
-    // reset for updated speed
-    m_self->SetAttribute(AttrMass, mass, false);
-    m_self->SetAttribute(AttrSignatureRadius, sigRadius, false);
+    if (!speedChanged)
+        return; // Nothing changed — skip redundant updates and packets
+
+    if (is_log_enabled(NPC__AI_LOGIC))
+        _log(NPC__AI_LOGIC, "ChangeSpeed(); %s(%u) is updating speed from %0.1fm/s(%0.1fasfx%0.1fmax) to %0.1fm/s for state: %s.", \
+            myNPC->GetName(), myNPC->GetID(), mData->GetCurSpeed(), mData->GetASF(), maxSpeed, speed, GetStateName(m_state));
+
+    if (speedChanged) {
+        const float frac = std::min(1.0f, speed / maxSpeed);
+        BallPark::SetSpeedFraction(mData, frac);
+    }
+}
+
+void NPCAI::SetStress(uint8 set) {
+    m_stress = set;
+    // this npc is part of the stress test fleet.  update distances to enhance interaction
+    m_self->SetAttribute(AttrEntityAttackRange, 210000.0);
+    m_self->SetAttribute(AttrEntityChaseMaxDistance, 150000.0);
+
+    if (m_self->HasAttribute(AttrMaxRange)) {
+        EvilNumber num(3.0f);
+        m_self->MultiplyAttribute(AttrMaxRange, num);
+    }
+}
+
+// stresstest ai state update method
+void NPCAI::SetMode(uint8 mode, SpaceEntity* pTargetSE /*nullptr*/) {
+    m_stress = mode;
+    switch (mode) {
+        default:
+        case StressTestMgr::Mode::Idle: {
+            SetIdle();
+        } break;
+        case StressTestMgr::Mode::Orbit: {
+            if (pTargetSE != nullptr) {
+                m_actionTarget = pTargetSE;
+                ChangeSpeed();
+                MoveData* mData = myNPC->GetMoveData();
+                mData->SetTargetSE(pTargetSE);
+                mData->SetDesiredDistance(MakeRandomInt(2500, 15000));
+                BallPark::OrbitBall(mData);
+            } else {
+                SetWander();
+            }
+        } break;
+        case StressTestMgr::Mode::Swarm: {
+            if (pTargetSE != nullptr) {
+                SetChasing(pTargetSE);
+            } else {
+                SetWander();
+            }
+        } break;
+        case StressTestMgr::Mode::Warp: {
+            SystemBubble* pBubble = myNPC->SysBubble();
+            if (pBubble != nullptr) {
+                Vector3d warpPt = pBubble->GetCenter();
+                warpPt.MakeRandomPointOnSphereLayer(130000.0, 200000.0);
+                myNPC->WarpTo(pBubble, warpPt, 0);
+            }
+        } break;
+        case StressTestMgr::Mode::Follow: {
+            if (pTargetSE != nullptr) {
+                SetFollowing(pTargetSE);
+            } else {
+                SetIdle();
+            }
+        } break;
+        case StressTestMgr::Mode::Combat: {
+            if (pTargetSE != nullptr) {
+                Target(pTargetSE);
+            } else {
+                SetIdle();
+            }
+        } break;
+    }
+}
+
+void NPCAI::SetRandom() {
+    // this is the current leader of a follow group.  travel random directions at random times.
+    m_state = State::RandomWander;
 
     MoveData* mData = myNPC->GetMoveData();
-    mData->SetAgilityInertia();
-    mData->SentUpdates(false);
-    mData->SetSpeed(speed);
-    // todo  should this get actual speed fraction and actually set 'full' speed?
-    BallPark::SetSpeedFraction(mData, 1.0f);
+    Vector3d dir(MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f));
+    mData->SetHeading(dir);
+    BallPark::SetSpeedFraction(mData, MakeRandomFloat(0.5f, 1.0f));
+    BallPark::GotoDirection(mData);
 }
 
 void NPCAI::BcastLocal(uint8 state) {
     // Only execute the broadcast package once every 30-60 server seconds
     /*
+    if (myNPC->SysBubble() != nullptr)
     if (m_aiTickCount % 60 == 0) {
         std::string alertMsg = myNPC->GetName() + " is broadcasting an encrypted distress frequency to local reinforcements!";
         myNPC->SysBubble()->SendLocalChatNotification(alertMsg);
     }*/
 }
 
-const char* NPCAI::GetStateName(int8 stateID) {
+const char* NPCAI::GetStateName(int8 stateID) const {
     switch (stateID) {
         case NPCAI::State::Invalid:        return "Invalid";
         case NPCAI::State::Passive:        return "Passive";
@@ -2338,23 +3220,7 @@ const char* NPCAI::GetStateName(int8 stateID) {
     }
 }
 
-const char* NPCAI::GetActionName(int8 actionID) {
-    switch (actionID) {
-        case NPCAI::Action::Invalid:       return "Invalid";
-        case NPCAI::Action::Wandering:     return "Wandering";
-        case NPCAI::Action::Idle:          return "Idle";
-        case NPCAI::Action::Attack:        return "Attacking";
-        case NPCAI::Action::Passive:       return "Passive";
-        case NPCAI::Action::ShieldRep:     return "Shield Repping";
-        case NPCAI::Action::ArmorRep:      return "Armor Repping";
-        case NPCAI::Action::Web:           return "Webbing";
-        case NPCAI::Action::Scram:         return "Warp Scrambling";
-        case NPCAI::Action::EWar:          return "Elec Warfare";
-        default:                           return "None";
-    }
-}
-
-const char* NPCAI::GetSizeName() {
+const char* NPCAI::GetSizeName() const {
     switch (m_size) {
         case NPC::Size::None:            return "None";
         case NPC::Size::Swarm:           return "Swarm";
@@ -2364,7 +3230,7 @@ const char* NPCAI::GetSizeName() {
         case NPC::Size::BCruiser:        return "BCruiser";
         case NPC::Size::BShip:           return "BShip";
         case NPC::Size::Indy:            return "Indy";
-        default:                           return "Invalid";
+        default:                         return "Invalid";
     }
 }
 
@@ -2397,104 +3263,6 @@ const char* NPCAI::GetSizeName() {
         case NPCAI::State::WarpFollow: {
     	} break;
     }
-
-    switch (m_action) {
-        case NPCAI::Action::Invalid: {
-        } break;
-        case NPCAI::Action::Wandering: {
-        } break;
-        case NPCAI::Action::Idle: {
-        } break;
-        case NPCAI::Action::Attack: {
-        } break;
-        case NPCAI::Action::Passive: {
-        } break;
-        case NPCAI::Action::ShieldRep: {
-        } break;
-        case NPCAI::Action::ArmorRep: {
-        } break;
-        case NPCAI::Action::Web: {
-        } break;
-        case NPCAI::Action::Scram: {
-        } break;
-        case NPCAI::Action::EWar: {
-        } break;
-    }
-
- */
-
- /* valid actions by state
-
-    NPCAI::State::Invalid:
-       	NPCAI::Action::Invalid:
-
-    NPCAI::State::Passive:
-        NPCAI::Action::Idle:
-        NPCAI::Action::Wandering:
-        NPCAI::Action::ShieldRep:
-        NPCAI::Action::ArmorRep:
-
-    NPCAI::State::Wandering:
-        NPCAI::Action::Idle:
-        NPCAI::Action::Wandering:
-        NPCAI::Action::ShieldRep:
-        NPCAI::Action::ArmorRep:
-
-    NPCAI::State::Assisting:
-        NPCAI::Action::Attack:
-        NPCAI::Action::ShieldRep:
-        NPCAI::Action::ArmorRep:
-        NPCAI::Action::Web:
-        NPCAI::Action::Scram:
-        NPCAI::Action::EWar:
-
-    NPCAI::State::Idle:
-        NPCAI::Action::Idle:
-        NPCAI::Action::Wandering:
-        NPCAI::Action::Passive:
-
-    NPCAI::State::Delay:
-        NPCAI::Action::Idle:
-
-    NPCAI::State::Chasing:
-        NPCAI::Action::Attack:
-        NPCAI::Action::ShieldRep:
-        NPCAI::Action::ArmorRep:
-
-    NPCAI::State::Engaged:
-        NPCAI::Action::Attack:
-        NPCAI::Action::ShieldRep:
-        NPCAI::Action::ArmorRep:
-        NPCAI::Action::Web:
-        NPCAI::Action::Scram:
-        NPCAI::Action::EWar:
-
-    NPCAI::State::Fleeing:
-        NPCAI::Action::Idle:
-        NPCAI::Action::Attack:
-        NPCAI::Action::ShieldRep:
-        NPCAI::Action::ArmorRep:
-
-    NPCAI::State::Following:
-        NPCAI::Action::Attack:
-        NPCAI::Action::Web:
-        NPCAI::Action::Scram:
-        NPCAI::Action::EWar:
-
-    NPCAI::State::Signaling:
-        NPCAI::Action::Idle:
-        NPCAI::Action::Attack:
-        NPCAI::Action::ShieldRep:
-        NPCAI::Action::ArmorRep:
-
-    NPCAI::State::WarpOut:
-        NPCAI::Action::Wandering:
-        NPCAI::Action::Passive:
-
-    NPCAI::State::WarpFollow:
-        NPCAI::Action::Attack:
-        NPCAI::Action::Web:
-        NPCAI::Action::Scram:
  */
 
 /*
@@ -2513,29 +3281,10 @@ const char* NPCAI::GetSizeName() {
             } break;
             case NPC::Size::Indy: {
             } break;
+            case NPC::Size::Capital: {
+            } break;
         }
 */
-
-/*  these werent completely right.
-
-    float radius = m_self->radius();
-    // d31,d45,dn50,dn150,d250,dn350
-    if (radius < 35.0f) {
-        // only rogue drones
-        m_size = NPC::Size::Swarm;
-    } else if (radius < 55.0f) {
-        m_size = NPC::Size::Frigate;
-    } else if (radius < 170.0f) {
-        m_size = NPC::Size::Destroyer;
-    } else if (radius < 270.0f) {
-        m_size = NPC::Size::Cruiser;
-    } else if (radius < 350.0f) {
-        m_size = NPC::Size::BCruiser; //22824
-    } else { // 350+
-        m_size = NPC::Size::BShip;
-    }
-*/
-
 
 // this needs more work
 void NPCAI::PickTarget() {
@@ -2546,6 +3295,15 @@ void NPCAI::PickTarget() {
         m_attackTarget = myNPC->TargetMgr()->GetFirstTarget();
         m_beginFindTarget.Disable();
         // what about action targets?   will need code more complete for better testing
+        return;
+    }
+
+    if (myNPC->SysBubble() == nullptr)
+        return;
+
+    if (m_stress) {
+        // targeting for stress fleets
+        Target(sStressTest.GetEnemyTarget(myNPC->SysBubble()->GetID(), myNPC->GetWarFactionID()));
         return;
     }
 
@@ -2585,7 +3343,7 @@ void NPCAI::PickTarget() {
             isDrone = true;
         }
 
-        if (!targetEntity || !InSightRange(targetEntity))
+        if (targetEntity == nullptr) //|| !InSightRange(targetEntity))
             continue;
 
         // Pod protection gating matching your original security check rules
@@ -2608,22 +3366,23 @@ void NPCAI::PickTarget() {
             continue;
 
         Vector3d delta = targetEntity->GetPosition() - myNPC->GetPosition();
-        double distance = delta.Length();
-        if (distance <= 1.0f)
-            distance = 1.0f;
+        double distSq = delta.LengthSq();
+        if (distSq <= 1.0f)
+            distSq = 1.0f;
 
         // Base Scoring: Signature vs Proximity
-        float currentScore = (targetRadius * 1000.0f) / distance;
-
+        targetRadius *= 1000.0f;
+        float currentScore = (targetRadius * targetRadius) / distSq;
+/*
         // Prioritize targets sitting inside our weapon's optimal combat profile
-        if (distance <= m_optimalRange) {
+        if (distSq <= m_optimalRange) {
             currentScore *= 2.0f; // Perfect accuracy zone!
-        } else if (distance <= m_falloffDistance) {
+        } else if (distSq <= m_falloffDistance) {
             currentScore *= 1.2f; // Falloff accuracy zone
         } else {
             currentScore *= 0.5f; // Heavy accuracy degradation zone
         }
-
+*/
         // Dynamic Elite Target Switching
         if (isDrone && m_useTargSwitching) {
             currentScore *= 12.5f;
@@ -2747,8 +3506,8 @@ SpaceEntity* NPCAI::EvaluateThreats() {
 
         delta = cur.second->GetPosition() - myNPC->GetPosition();
         distanceSq = delta.LengthSq();
-        if (distanceSq > m_chaseRangeSq)
-            continue; // Out of locking range
+      //  if (distanceSq > m_chaseRangeSq)
+        //    continue; // Out of locking range
 
         // 2. Base Threat: Signature Radius vs Distance
         float baseThreat = cur.second->GetSelf()->GetAttribute(AttrSignatureRadius).get_float();

@@ -297,7 +297,7 @@ public:
     // ========================================================================
     void                    RemoveMissionItem(uint16 typeID, int32 qty);
     bool                    ContainsTypeQty(uint16 typeID, uint32 qty) const;
-    bool                    IsMissionComplete(MissionOffer& data);
+    bool                    IsMissionComplete(Mission::Offer& data);
     Scan*                   scan()                          { return m_scan; }
     void                    SetScan(Scan* pScan)            { m_scan = pScan; }
     void                    SetScanTimer(uint16 time, bool useProbe = false) { m_scanTimer.Start(time); m_scanProbe = useProbe; }

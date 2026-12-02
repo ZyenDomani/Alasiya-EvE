@@ -63,6 +63,7 @@ public:
         bool LoadStaticRefinable;
         bool StackTrace;
         bool DelOnZero;
+        bool StressWrecks;
         uint8 ServerSleepTime;
         uint8 MaxThreadReport;
         uint8 BountyPayoutTimer;
@@ -293,6 +294,7 @@ public:
         std::string StressHtmlPath;
         std::string StressHtmlUrl;
         std::string StaticHtmlPath;
+        std::string MissionHtmlPath;
     } files;
 
     // From <net>

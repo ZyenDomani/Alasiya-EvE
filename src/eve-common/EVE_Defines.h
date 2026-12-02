@@ -63,6 +63,7 @@
  * 2b1    min chat channel
  * 2b1    max int32
  * 9e0    fake items
+ * 9e18   NPC Modules
  */
 
 

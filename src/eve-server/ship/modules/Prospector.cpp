@@ -166,7 +166,7 @@ void Prospector::DropSalvage() {
         return;
 
     bool drone = false;
-    if (atoi(m_targetSE->GetSelf()->customInfo().c_str()) == factionUnknown)
+    if (atoi(m_targetSE->GetSelf()->customInfo().c_str()) == Faction::Unknown)
         drone = true;
 
     uint8 drop = 0;

@@ -28,7 +28,7 @@
 #define TIMER_H
 
 namespace EvE {
-    namespace Timer {
+    struct Timer {
         // for ms timer setting
         enum {
             Second      = 1000,    //1000
@@ -36,7 +36,7 @@ namespace EvE {
             Hour        = (Minute * 60),
             Day         = (Hour * 24)
         };
-    }
+    };
 }
 
 class Timer
@@ -65,18 +65,19 @@ public:
     bool Check(bool reset = true);
 
     static void SetCurrentTime();
+    
     // return remaining time in ms
     uint32 GetRemainingTime() const;
     uint32 GetCurrentTime();
 
 private:
+    uint32      m_duration;
+    uint32      m_startTime;
+    uint32      m_setAtTrigger;
+
     bool    m_enabled;
     /* useAcurateTiming resets timer (on check()) to start_time += timer_time to eliminate discrepancies in calling time */
     bool    m_useAcurateTiming;
-
-    uint32	m_duration;
-    uint32	m_startTime;
-    uint32	m_setAtTrigger;
 };
 
 #endif

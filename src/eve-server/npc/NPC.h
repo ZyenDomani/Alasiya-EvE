@@ -45,12 +45,13 @@ public:
         enum {
             None        = 0,
             Swarm       = 35,
-            Frigate     = 50,
-            Destroyer   = 100,
-            Cruiser     = 200,
-            BCruiser    = 300,
-            BShip       = 350,
-            Indy        = 450
+            Frigate     = 55,
+            Destroyer   = 170,
+            Cruiser     = 270,
+            BCruiser    = 350,
+            Indy        = 500,
+            BShip       = 900,
+            Capital     = 1000
         };
     };
 
@@ -122,6 +123,7 @@ public:
     float               GetExplosive()                  { return m_self->GetAttribute(AttrExplosiveDamage).get_float(); }
 
     NPCAI*              GetAI()                         { return m_AI; }
+    const NPCAI*        GetAI() const                   { return m_AI; }
     SpawnMgr*           GetSpawnMgr()                   { return m_spawnMgr; }
 
     /* for command dropLoot - commands all npcs in bubble to jettison loot */
@@ -136,7 +138,7 @@ public:
     uint8               GetRank()                       { return m_rank; }
 
     //  helper method to set new warp data for npcs
-    void                WarpTo(SystemBubble* pBubble, Vector3d destPoint, int32 distance);
+    bool WarpTo( SystemBubble* pBubble, Vector3d destPoint, int32 distance );
 
     void                SetHauler()                     { m_hauler = true; }
 

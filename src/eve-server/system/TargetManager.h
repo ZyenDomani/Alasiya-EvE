@@ -24,23 +24,32 @@
     Updates:    Allan
 */
 
-
-#ifndef __TARGETMANAGER_H_INCL__
-#define __TARGETMANAGER_H_INCL__
+#pragma once
 
 #include "../eve-server.h"
 #include "inventory/ItemRef.h"
 
-namespace TargMgr {
-    namespace State {
+class MiningLaser;
+class ActiveModule;
+class SpaceEntity;
+class PyRep;
+class PyTuple;
+class PyList;
+class TargetEntry;
+class TargetedByEntry;
+
+class TargetManager {
+public:
+    struct State {
         enum {
             Idle                = 0,
             Locking             = 1,
             Passive             = 2,
             Locked              = 3
         };
-    }
-    namespace Mode {
+    };
+
+    struct Mode {
         enum {
             None                = 0,
             Add                 = 1,
@@ -50,8 +59,9 @@ namespace TargMgr {
             OtherLost           = 5,
             LockedBy            = 6
         };
-    }
-    namespace Msg {
+    };
+
+    struct Msg {
         enum {
             NoMsg               = 0,
             Locked              = 1,
@@ -66,41 +76,9 @@ namespace TargMgr {
             Deleted             = 10,
             Shutdown            = 11
         };
-    }
-}
+    };
 
 
-class MiningLaser;
-class ActiveModule;
-class SpaceEntity;
-class PyRep;
-class PyTuple;
-class PyList;
-
-class TargetEntry {
-public:
-    TargetEntry()
-    : state(TargMgr::State::Idle), timer(0) {}
-
-    void Dump(SpaceEntity* pSE) const;
-
-    uint8 state;
-
-    Timer timer;
-};
-
-class TargetedByEntry {
-public:
-    TargetedByEntry()
-    : state(TargMgr::State::Idle) {}
-
-    void Dump(SpaceEntity* pSE) const;
-
-    uint8 state;
-};
-
-class TargetManager {
-public:
     TargetManager(SpaceEntity* self);
     ~TargetManager()                            { /* do nothing here */ }
     TargetManager(const TargetManager&) =delete;
@@ -143,10 +121,10 @@ public:
      *    OnTargetClear - immediately removes all target info from ship, including pending targets
      *        - this is done automagically when client jump, dock, or warp.  we just clean up our side
      */
-    //void                OnTarget(SpaceEntity* tSE, uint8 mode=TargMgr::Mode::None, uint8 msg=TargMgr::Msg::NoMsg);
-    //void                ClearTargets(uint8 msg=TargMgr::Msg::NoMsg);
+    //void                OnTarget(SpaceEntity* tSE, uint8 mode=Mode::None, uint8 msg=Msg::NoMsg);
+    //void                ClearTargets(uint8 msg=Msg::NoMsg);
     // notify targeters this entity is gone
-    //void                ClearFromTargets(bool update=true, uint8 msg=TargMgr::Msg::NoMsg);
+    //void                ClearFromTargets(bool update=true, uint8 msg=Msg::NoMsg);
 
 
     bool                StartTargeting(SpaceEntity* tSE, ShipItemRef sRef);
@@ -179,6 +157,7 @@ public:
 
     // querying
     bool                IsTargeting(SpaceEntity* tSE);
+    bool                IsTargetLocked(SpaceEntity* tSE);
 
     /* debugging methods */
     void                Dump() const;
@@ -217,7 +196,29 @@ private:
     bool m_canAttack;   // true if npcs can begin attack (to correct attacking before targetlock)
 };
 
-#endif
+
+class TargetEntry {
+public:
+    TargetEntry()
+    : state(TargetManager::State::Idle), timer(0) {}
+
+    void Dump(SpaceEntity* pSE) const;
+
+    uint8 state;
+
+    Timer timer;
+};
+
+class TargetedByEntry {
+public:
+    TargetedByEntry()
+    : state(TargetManager::State::Idle) {}
+
+    void Dump(SpaceEntity* pSE) const;
+
+    uint8 state;
+};
+
 
 
 

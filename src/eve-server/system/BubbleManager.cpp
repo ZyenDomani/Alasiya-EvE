@@ -331,6 +331,13 @@ uint32 BubbleManager::GetBeltID(uint16 bubbleID) {
     return itr->second;
 }
 
+uint32 BubbleManager::GetGateID(uint16 bubbleID) {
+    std::map<uint16, uint32>::iterator itr = m_spawnIDs.find(bubbleID);
+    if (itr == m_spawnIDs.end())
+        return 0;
+    return itr->second;
+}
+
 uint32 BubbleManager::GetBubbleCount(uint32 systemID) {
     uint32 count = 0;
     auto range = m_sysBubbleMap.equal_range(systemID);

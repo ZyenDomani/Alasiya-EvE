@@ -161,11 +161,11 @@ namespace Spawn {
 }
 
 namespace Rat {
-    namespace ShipClass {
+    struct ShipClass {
         enum {
             None                                = 0,
 
-            // --- Legacy Asteroid Belt Progression ---
+            // Asteroid Belt Rats
             Asteroid_Frigate                    = 1,
             Asteroid_AdvancedFrigate            = 2,
             Asteroid_Destroyer                  = 3,
@@ -176,14 +176,14 @@ namespace Rat {
             Asteroid_Hauler                     = 8,
             Asteroid_Officer                    = 9,
 
-            // --- Unified Asteroid Commander Layer ---
-            Asteroid_CommanderFrigate          = 10,
-            Asteroid_CommanderDestroyer        = 11,
-            Asteroid_CommanderCruiser          = 12,
-            Asteroid_CommanderBattlecruiser    = 13,
-            Asteroid_CommanderBattleship       = 14,
+            // Asteroid Commander Rats ---
+            Asteroid_CommanderFrigate           = 10,
+            Asteroid_CommanderDestroyer         = 11,
+            Asteroid_CommanderCruiser           = 12,
+            Asteroid_CommanderBattlecruiser     = 13,
+            Asteroid_CommanderBattleship        = 14,
 
-            // --- Legacy Deadspace / Anomaly Progression ---
+            // Deadspace / Anomaly Rats ---
             Deadspace_Frigate                   = 15,
             Deadspace_AdvancedFrigate           = 16,
             Deadspace_Destroyer                 = 17,
@@ -193,33 +193,44 @@ namespace Rat {
             Deadspace_Battleship                = 21,
             Deadspace_Swarm                     = 22,
 
-            // --- New: Missing Deadspace Commander Layer ---
+            // Deadspace Commander Rats
             Deadspace_CommanderFrigate          = 23,
             Deadspace_CommanderDestroyer        = 24,
             Deadspace_CommanderCruiser          = 25,
             Deadspace_CommanderBattlecruiser    = 26,
             Deadspace_CommanderBattleship       = 27,
 
-            // --- New: Missing Capital & Supercapital Layers ---
+            // Big Rats
             Capital_Dreadnought                 = 30,
             Capital_Carrier                     = 31,
             Capital_Supercarrier                = 32,
             Capital_Titan                       = 33,
 
-            // --- New: Missing Wormhole Sleeper Matrices ---
+            // Sleeper Rats
             Sleeper_Frigate                     = 40,  // Emergent
             Sleeper_Cruiser                     = 41,  // Awakened
             Sleeper_Battleship                  = 42,  // Sleepless
             Sleeper_Sentry                      = 43,
 
-            // --- New: Missing Incursion Fleet Matrix ---
+            // Incursion Fleet Rats
             Incursion_Frigate                   = 50,
             Incursion_Cruiser                   = 51,
             Incursion_Battlecruiser             = 52,
             Incursion_Battleship                = 53,
-            Incursion_Supercapital              = 54
+            Incursion_Supercapital              = 54,
+            Incursion_Industrial = 55,
+
+            // Mission Rats
+            Mission_Frigate                     = 60,
+            Mission_AdvancedFrigate             = 61,
+            Mission_Destroyer                   = 62,
+            Mission_Cruiser                     = 63,
+            Mission_AdvancedCruiser             = 64,
+            Mission_Battlecruiser               = 65,
+            Mission_Battleship                  = 66,
+            Mission_Other                       = 67
         };
-    }
+    };
 
     struct Hull {
         enum {

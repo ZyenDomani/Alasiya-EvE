@@ -145,7 +145,7 @@ enum EveAttrEnum {
     AttrInertiaBonus = 151,                             //Bonus to the Inertia Modifier of an object
     AttrMaxPassengersBonus = 152,
     AttrWarpCapacitorNeed = 153,
-    AttrProximityRange = 154,                           //The distance at which to react when relevant objects come within range.
+    AttrProximityRange = 154,                           //The distance at which to react when relevant objects come within range. (player drones, sentry guns, POS modules)
     AttrIncapacitationRatio = 156,              //The hull damage proportion at which an entity becomes incapacitated.
     AttrOrbitRange = 157,                               // as stated     (some Drones - most npc dont have this)
     AttrFalloff = 158,                                  // distance from maximum range at which accuracy has fallen by half
@@ -1694,7 +1694,8 @@ enum EveAttrEnum {
     AttrrookieShipVelocityBonus = 1835,
     AttrrookieSPTDamageBonus = 1836,
     AttrrookieShieldBoostBonus = 1837,
-    AttrdamageDelayDuration = 1839,
+    AttrDamageDelayDuration = 1839,                             // The delay in ms until the damage is done to the target. (Allows some FX to be played)
+    AtrtCovertCloakCPUPenalty   = 1871,
     AttrCanFitShipGroup5 = 1872,
     AttrCanFitShipGroup6 = 1879,
     AttrCanFitShipGroup7 = 1880,

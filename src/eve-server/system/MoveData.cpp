@@ -61,7 +61,7 @@ undocking(false)
 
 void MoveData::Init() {
     assert(mySE != nullptr);
-    
+
     if (mySE->IsDynamicEntity() or mySE->IsNPCSE())
         UpdateShipVariables();
 
@@ -84,7 +84,7 @@ void MoveData::Clear() {
     activeSpeedFraction = 0.0f;
     ballMode = Ball::Mode::STOP;
     moveDelay = false;
-    skipTic = false;
+    skipTic = true;
     alignTo = false;
     paused = false;
     posHack = false;
@@ -163,7 +163,7 @@ void MoveData::UpdateShipVariables() {
         warpSpeed = sRef->GetAttribute(AttrWarpSpeedMultiplier).get_float();
     }
 
-    if (warpSpeed < 0.25f)
+    if ((warpSpeed < 0.25f) and !mySE->IsMissileSE())
         sLog.Error("MoveData::UpdateShipVariables", "%s(%u) warpSpeed is %0.2f", \
                 mySE->GetName(), mySE->GetTypeID(), warpSpeed);
 
@@ -173,19 +173,22 @@ void MoveData::UpdateShipVariables() {
         warpCapNeed = 0.000000138;   // lowest value in db
     }
 
-    if (mySE->IsNPCSE()) {
-        // w're setting initial max speed to cruise speed
-        maxSpeed = sRef->GetAttribute(AttrEntityCruiseSpeed).get_float();
-    } else if (sRef->HasAttribute(AttrMaxVelocity)) {
+    if (sRef->HasAttribute(AttrMaxVelocity)) {
+        // this is for player ships and missiles
         maxSpeed = sRef->GetAttribute(AttrMaxVelocity).get_float();
+    } else if (sRef->HasAttribute(AttrEntityCruiseSpeed)) {
+        maxSpeed = sRef->GetAttribute(AttrEntityCruiseSpeed).get_float();
     } else {
         if (!mySE->IsShipSE())
             sLog.Warning("MoveData::UpdateShipVariables", "%s(%u) is !npc and has no AttrMaxVelocity.", \
                 mySE->GetName(), mySE->GetTypeID());
         maxSpeed = 150.0f;
     }
-
-    speedToLeaveWarp = maxSpeed * 0.85f;
+    if (sRef->HasAttribute(AttrEntityCruiseSpeed)) {
+        speedToLeaveWarp = sRef->GetAttribute(AttrEntityCruiseSpeed).get_float() * 0.65f;
+    } else {
+        speedToLeaveWarp = maxSpeed * 0.65f;
+    }
 
     if (speedToLeaveWarp < 100)
         speedToLeaveWarp = 100;
@@ -201,24 +204,24 @@ void MoveData::UpdateShipVariables() {
 
     if (mySE->GetPilot()->IsInSpace() and (mySE->SysBubble() != nullptr)) {
         std::vector<PyTuple*> updates;
-        SetBallAgility sbagility;
-            sbagility.entityID =  mySE->GetID();
-            sbagility.agility = sRef->GetAttribute(AttrInertiaMod).get_double();
-        updates.push_back(sbagility.Encode());
+        SetBallAgility sba;
+            sba.entityID =  mySE->GetID();
+            sba.agility = sRef->GetAttribute(AttrInertiaMod).get_double();
+        updates.push_back(sba.Encode());
         if (sConfig.cosmic.BumpEnabled) {
-            SetBallMassive sbmassive;
-                sbmassive.entityID = mySE->GetID();
-                sbmassive.is_massive = 1;
-            updates.push_back(sbmassive.Encode());
+            SetBallMassive sbmsv;
+                sbmsv.entityID = mySE->GetID();
+                sbmsv.is_massive = 1;
+            updates.push_back(sbmsv.Encode());
         }
-        SetBallMass sbmass;
-            sbmass.entityID = mySE->GetID();
-            sbmass.mass = sRef->mass();
-        updates.push_back(sbmass.Encode());
-        SetBallSpeed sbspeed;
-            sbspeed.entityID = mySE->GetID();
-            sbspeed.speed = maxSpeed;
-        updates.push_back(sbspeed.Encode());
+        SetBallMass sbm;
+            sbm.entityID = mySE->GetID();
+            sbm.mass = sRef->mass();
+        updates.push_back(sbm.Encode());
+        SetBallSpeed sbs;
+            sbs.entityID = mySE->GetID();
+            sbs.speed = maxSpeed;
+        updates.push_back(sbs.Encode());
         mySE->SystemMgr()->SendDestinyUpdates(mySE, updates); //consumed
         sentUpdates = true;
     }
@@ -243,14 +246,14 @@ void MoveData::SetTrollData(MoveData* parentData) {
     activeSpeedFraction = parentData->activeSpeedFraction;
 
     std::vector<PyTuple*> updates;
-    SetBallAgility sbagility;
-        sbagility.entityID =  mySE->GetID();
-        sbagility.agility = 1.0;
-    updates.push_back(sbagility.Encode());
-    SetBallSpeed sbspeed;
-        sbspeed.entityID = mySE->GetID();
-        sbspeed.speed = maxSpeed;
-    updates.push_back(sbspeed.Encode());
+    SetBallAgility sba;
+        sba.entityID =  mySE->GetID();
+        sba.agility = 1.0;
+    updates.push_back(sba.Encode());
+    SetBallSpeed sbs;
+        sbs.entityID = mySE->GetID();
+        sbs.speed = maxSpeed;
+    updates.push_back(sbs.Encode());
     mySE->SystemMgr()->SendDestinyUpdates(mySE, updates); //consumed
 }
 
@@ -281,19 +284,19 @@ void MoveData::TractorBeamStart(SpaceEntity* pSE, EvilNumber speed) {
     activeSpeedFraction = 1.0f;
 
     std::vector<PyTuple*> updates;
-    SetBallSpeed ms;
-        ms.entityID = mySE->GetID();
-        ms.speed = maxSpeed;
-    updates.push_back(ms.Encode());
-    SetBallFree bf;
-        bf.entityID = mySE->GetID();
-        bf.is_free = 1;
-    updates.push_back(bf.Encode());
+    SetBallSpeed sbs;
+        sbs.entityID = mySE->GetID();
+        sbs.speed = maxSpeed;
+    updates.push_back(sbs.Encode());
+    SetBallFree sbf;
+        sbf.entityID = mySE->GetID();
+        sbf.is_free = 1;
+    updates.push_back(sbf.Encode());
     // may not be needed
-    SetBallMass sbmass;
-        sbmass.entityID = mySE->GetID();
-        sbmass.mass = 10000;
-    updates.push_back(sbmass.Encode());
+    SetBallMass sbm;
+        sbm.entityID = mySE->GetID();
+        sbm.mass = 10000;
+    updates.push_back(sbm.Encode());
     CmdSetSpeedFraction ssf;
         ssf.entityID = mySE->GetID();
         ssf.fraction = 1.0;
@@ -311,18 +314,18 @@ void MoveData::TractorBeamStop() {
     BallPark::Halt(this, false);
     tractored = false;
     std::vector<PyTuple*> updates;
-    SetBallSpeed ms;
-        ms.entityID = mySE->GetID();
-        ms.speed = 0;
-    updates.push_back(ms.Encode());
+    SetBallSpeed sbs;
+        sbs.entityID = mySE->GetID();
+        sbs.speed = 0;
+    updates.push_back(sbs.Encode());
     SetBallFree bf;
         bf.entityID = mySE->GetID();
         bf.is_free = 0;
     updates.push_back(bf.Encode());
-    SetBallMass sbmass;
-        sbmass.entityID = mySE->GetID();
-        sbmass.mass = mySE->GetSelf()->mass();
-    updates.push_back(sbmass.Encode());
+    SetBallMass sbm;
+        sbm.entityID = mySE->GetID();
+        sbm.mass = mySE->GetSelf()->mass();
+    updates.push_back(sbm.Encode());
     mySE->SystemMgr()->SendDestinyUpdates(mySE, updates); //consumed
 }
 
@@ -343,15 +346,32 @@ void MoveData::WebbedMe() {
         sbs.speed    = maxSpeed;
     PyTuple *up = sbs.Encode();
     mySE->SystemMgr()->SendSingleUpdate(mySE, &up);
-    sentUpdates = true;
 }
 
+void MoveData::UpdateSpeed(double newSpeed) {
+    if (newSpeed == maxSpeed)
+        return;
+
+    // do we need to adjust usf/asf here?
+
+    // speed changed.  perform updates
+    maxSpeed = newSpeed;
+
+    SetBallSpeed sbs;
+        sbs.entityID = mySE->GetID();
+        sbs.speed = maxSpeed;
+    PyTuple *up = sbs.Encode();
+    mySE->SystemMgr()->SendSingleUpdate(mySE, &up);
+    PyDecRef(up);
+}
 
 bool MoveData::ValidTarget() {
+    // is this used or needed??
     return true;
 }
 
 void MoveData::EntityRemoved(SpaceEntity* pSE) {
+    // is this used or needed??
 
 }
 void MoveData::SpeedBoost(bool deactivate/*false*/) {

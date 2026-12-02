@@ -20,7 +20,7 @@ class MissionDB
 {
 public:
 
-    static void CreateOfferID(MissionOffer& data);
+    static void CreateOfferID(Mission::Offer& data);
     static void LoadOpenOffers(DBQueryResult& res);
     static void LoadMiningData(DBQueryResult& res);
     static void LoadMissionData(DBQueryResult& res);
@@ -29,9 +29,9 @@ public:
     static void LoadEncounterData(DBQueryResult& res);
     static void LoadMissionBookMark(DBQueryResult& res, std::vector<int32>& bmIDs);
 
-    static void UpdateMissionOffer(MissionOffer& data);
+    static void UpdateMissionOffer(Mission::Offer& data);
 
-    static void DeleteOffer(MissionOffer& data);
+    static void DeleteOffer(Mission::Offer& data);
     static void RemoveMissionItem(uint32 charID, uint16 typeID, uint32 qty);   // this is for removing mission items from offline clients.
 
 protected:

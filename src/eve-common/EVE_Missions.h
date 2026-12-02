@@ -12,84 +12,93 @@
 #include <eve-compat.h>
 
 class PyList;
-struct MissionOffer {
-    bool important = false;
-    bool storyline = false;
-    bool remoteOfferable = false;
-    bool remoteCompletable = false;
-    uint8 stateID = 0;
-    uint8 typeID = 0;                   //Mission::Type::xxx
-    uint16 bonusTime = 0;               // time in minutes
-    uint16 missionID = 0;               // this is mission title messageID for locale
-    uint16 rewardLP = 0;
-    uint16 rewardItemID = 0;
-    uint16 rewardItemQty = 0;
-    uint16 courierTypeID = 0;           // item to bring
-    uint16 courierAmount = 0;           // amount of typeID
-    uint16 destinationTypeID = 0;
-    uint32 offerID = 0;
-    uint32 agentID = 0;
-    uint32 briefingID = 0;              // this is mission briefing messageID for locale
-    //uint32 contentID;                 // on live, this is specific char data for mission keywords.  we're not using it
-    uint32 characterID = 0;
-    uint32 rewardISK = 0;               // base reward for completion
-    uint32 bonusLP = 0;                // additional reward for completion within bonusTime
-    uint32 bonusISK = 0;                // additional reward for completion within bonusTime
-    uint32 originID = 0;
-    uint32 originOwnerID = 0;
-    uint32 originSystemID = 0;
-    uint32 destinationID = 0;
-    uint32 destinationOwnerID = 0;
-    uint32 destinationSystemID = 0;
-    uint32 dungeonLocationID = 0;
-    uint32 dungeonSolarSystemID = 0;
-    uint32 acceptFee = 0;               // collateral, if defined
-    float courierItemVolume = 0.0f;     //items volume
-    int64 expiryTime = 0;               // windows filetime (GetFileTimeNow())
-    int64 dateIssued = 0;               // time offer was created - windows filetime (GetFileTimeNow())
-    int64 dateAccepted = 0;             // time offer was accepted - windows filetime (GetFileTimeNow())
-    int64 dateCompleted = 0;            // time offer was completed, failed or rejected - windows filetime (GetFileTimeNow())
-    std::string name = "none";
-    PyList* bookmarks = nullptr;
-};
-
-//generic unsorted mission
-struct MissionData {
-    bool important = false;
-    bool storyLine = false;
-    uint8 level = 0;
-    uint8 typeID = 0;
-    uint8 raceID = 0;
-    uint16 missionID = 0;
-    uint32 briefingID = 0;
-    uint32 constellationID = 0;
-    uint32 corporationID = 0;
-    uint32 dungeonID = 0;
-    uint32 rewardItemID = 0;
-    uint32 rewardItemQty = 0;
-    uint32 bonusTime = 0;
-    std::string name = "none";
-};
-
-struct CourierData {
-    bool important = false;
-    bool storyline = false;
-    uint8 level = 0;
-    uint8 typeID = 0;
-    uint8 raceID = 0;
-    uint16 bonusTime = 0;
-    uint16 missionID = 0;
-    uint16 itemTypeID = 0;
-    uint16 itemQty = 0;
-    uint16 rewardItemID = 0;
-    uint16 rewardItemQty = 0;
-    uint32 briefingID = 0;
-    float itemVolume = 0.0f;
-    std::string name = "none";
-};
 
 namespace Mission {
-    namespace State {
+    struct Offer {
+        PyList* bookmarks = nullptr;
+        std::string name = "none";
+        int64 expiryTime = 0;               // windows filetime (GetFileTimeNow())
+        int64 dateIssued = 0;               // time offer was created - windows filetime (GetFileTimeNow())
+        int64 dateAccepted = 0;             // time offer was accepted - windows filetime (GetFileTimeNow())
+        int64 dateCompleted = 0;            // time offer was completed, failed or rejected - windows filetime (GetFileTimeNow())
+        uint32 offerID = 0;
+        uint32 agentID = 0;
+        uint32 briefingID = 0;              // this is mission briefing messageID for locale
+        //uint32 contentID;                 // on live, this is specific char data for mission keywords.  we're not using it
+        uint32 characterID = 0;
+        uint32 rewardISK = 0;               // base reward for completion
+        uint32 bonusLP = 0;                // additional reward for completion within bonusTime
+        uint32 bonusISK = 0;                // additional reward for completion within bonusTime
+        uint32 originID = 0;
+        uint32 originOwnerID = 0;
+        uint32 originSystemID = 0;
+        uint32 destinationID = 0;
+        uint32 destinationOwnerID = 0;
+        uint32 destinationSystemID = 0;
+        uint32 dungeonLocationID = 0;
+        uint32 dungeonSolarSystemID = 0;
+        uint32 acceptFee = 0;               // collateral, if defined
+        uint16 bonusTime = 0;               // time in minutes
+        uint16 missionID = 0;               // this is mission title messageID for locale
+        uint16 rewardLP = 0;
+        uint16 rewardItemID = 0;
+        uint16 rewardItemQty = 0;
+        uint16 courierTypeID = 0;           // item to bring
+        uint16 courierAmount = 0;           // amount of typeID
+        uint16 destinationTypeID = 0;
+        float courierItemVolume = 0.0f;     //items volume
+        uint8 stateID = 0;
+        uint8 typeID = 0;                   //Mission::Type::xxx
+        bool important = false;
+        bool storyline = false;
+        bool remoteOfferable = false;
+        bool remoteCompletable = false;
+    };
+
+    namespace Data {
+
+        struct Generic {
+            //generic unsorted mission
+            std::string name = "none";
+            uint32 briefingID = 0;
+            uint32 constellationID = 0;
+            uint32 corporationID = 0;
+            uint32 dungeonID = 0;
+            uint32 rewardItemID = 0;
+            uint32 rewardItemQty = 0;
+            uint32 bonusTime = 0;
+            uint16 missionID = 0;
+            uint8 level = 0;
+            uint8 typeID = 0;
+            uint8 raceID = 0;
+            bool important = false;
+            bool storyLine = false;
+        };
+
+        struct Courier {
+            std::string name = "none";
+            uint32 briefingID = 0;
+            uint16 bonusTime = 0;
+            uint16 missionID = 0;
+            uint16 itemTypeID = 0;
+            uint16 itemQty = 0;
+            uint16 rewardItemID = 0;
+            uint16 rewardItemQty = 0;
+            float itemVolume = 0.0f;
+            uint8 level = 0;
+            uint8 typeID = 0;
+            uint8 raceID = 0;
+            bool important = false;
+            bool storyline = false;
+        };
+
+        struct Encounter {
+
+        };
+        
+    }
+
+    struct State {
         enum {
             Allocated   = 0,    // also listed as 'Offered' in some places
             Offered     = 1,
@@ -101,17 +110,17 @@ namespace Mission {
             Defered     = 6,    // send as Allocated
             Expired     = 7     // send as Failed
         };
-    }
+    };
 
-    namespace Status {
+    struct Status {
         enum {
             Incomplete  = 0,
             Complete    = 1,
             Cheat       = 2
         };
-    }
+    };
 
-    namespace Type {
+    struct Type {
         enum {
             // these are arbitrary/internal.  actual type sent to client via sMissionDataMgr.GetTypeLabel()
             Tutorial    = 1,    //gameplay intro.  probably wont have them here.
@@ -129,7 +138,7 @@ namespace Mission {
             Circle      = 13,   //group of missions in a loop around constellation/region, ending at begin point
             Career      = 14    //beginner mission, usually accepted after completing tutorials
         };
-    }
+    };
 /*
     switch (offer.typeID) {
         case Mission::Type::Tutorial:

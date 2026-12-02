@@ -453,32 +453,33 @@ void StaticDataMgr::Populate() {
     }
     sLog.Cyan("    StaticDataMgr", "%zu Skills loaded in %.3fms.", m_skills.size(), (GetTimeMSeconds() - startTime));
 
-    startTime = GetTimeMSeconds();
-    uint piCount = 0;
     FactoryDB::GetComponents(*res);     //766
     while (res->GetRow(row)) {
         //SELECT typeID, typeName FROM invTypes [where type=composite or component]
         m_components[row.GetUInt(0)] = row.GetText(1);
-        ++piCount;
+        //++piCount;
     }
     FactoryDB::GetMinerals(*res);       //8
     while (res->GetRow(row)) {
         //SELECT typeID, typeName FROM invTypes [where type=mineral]
         m_minerals[row.GetUInt(0)] = row.GetText(1);
-        ++piCount;
+        //++piCount;
     }
     FactoryDB::GetCompounds(*res);      //181
     while (res->GetRow(row)) {
         //SELECT typeID, typeName FROM invTypes [where type=compound]
         m_compounds[row.GetUInt(0)] = row.GetText(1);
-        ++piCount;
+        //++piCount;
     }
     FactoryDB::GetSalvage(*res);        //53
     while (res->GetRow(row)) {
         //SELECT typeID, typeName FROM invTypes [where type=salvage]
         m_salvage[row.GetUInt(0)] = row.GetText(1);
-        ++piCount;
+        //++piCount;
     }
+
+    startTime = GetTimeMSeconds();
+    uint piCount = 0;
     FactoryDB::GetResources(*res);      //15
     while (res->GetRow(row)) {
         //SELECT typeID, typeName FROM invTypes [where type=pi resource]
@@ -679,6 +680,19 @@ void StaticDataMgr::Populate() {
         lootType.maxQuantity           = row.GetUInt(5);
         m_LootTypeMap.emplace(row.GetUInt(0), lootType);
     }
+
+    for (const auto& pair : m_LootTypeMap) {
+        uint8 tier = 0;
+        if (pair.second.metaLevel >= 10) {
+            tier = 2;
+        } else if (pair.second.metaLevel >= 7) {
+            tier = 1;
+        }
+        if (tier > m_LootGroupTier[pair.first]) {
+            m_LootGroupTier[pair.first] = tier;
+        }
+    }
+
     sLog.Cyan("    StaticDataMgr", "%zu loot groups and %zu loot types loaded in %.3fms.",
               m_LootGroupMap.size(), m_LootTypeMap.size(), (GetTimeMSeconds() - startTime));
 
@@ -722,21 +736,21 @@ void StaticDataMgr::CreateStatusPage()
     auto writeRow = [&out](const char* category, const char* name, size_t count, size_t elemBytes) {
         const double kb = static_cast<double>(count * elemBytes) / 1024.0;
         out << "<tr><td>" << category << "</td><td>" << name << "</td><td>" << count
-        << "</td><td>" << std::fixed << std::setprecision(1) << kb << " KB</td></tr>";
+        << "</td><td>" << std::fixed << std::setprecision(1) << kb << " KB</td></tr>\n";
     };
 
-    out << "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-    << "<title>Alasiya-EvE StaticDataMgr Report</title>"
-    << "<style>"
-    << "body{background:#0b0e11;color:#cfd8dc;font-family:Consolas,monospace;font-size:12px;margin:14px;}"
-    << "h2{color:#4fc3f7;border-bottom:1px solid #263238;padding-bottom:4px;}"
-    << "table{width:100%;border-collapse:collapse;margin-bottom:16px;}"
-    << "th{background:#161d24;color:#81d4fa;text-align:left;padding:6px;border:1px solid #263238;}"
-    << "td{padding:5px 6px;border:1px solid #1c252c;}"
-    << "tr:nth-child(even){background:#10151a;}"
-    << "</style></head><body>"
-    << "<h2>Alasiya-EvE :: StaticDataMgr Loaded Tables</h2>"
-    << "<table><tr><th>Domain</th><th>Container</th><th>Entry Count</th><th>Est. Payload</th></tr>";
+    out << "<!DOCTYPE html><html><head><meta charset='utf-8'>\n"
+    << "<title>Alasiya-EvE StaticDataMgr Report</title>\n"
+    << "<style>\n"
+    << "body{background:#0b0e11;color:#cfd8dc;font-family:Consolas,monospace;font-size:12px;margin:14px;}\n"
+    << "h2{color:#4fc3f7;border-bottom:1px solid #263238;padding-bottom:4px;}\n"
+    << "table{width:100%;border-collapse:collapse;margin-bottom:16px;}\n"
+    << "th{background:#161d24;color:#81d4fa;text-align:left;padding:6px;border:1px solid #263238;}\n"
+    << "td{padding:5px 6px;border:1px solid #1c252c;}\n"
+    << "tr:nth-child(even){background:#10151a;}\n"
+    << "</style></head><body>\n"
+    << "<h2>Alasiya-EvE :: StaticDataMgr Loaded Tables</h2>\n"
+    << "<table><tr><th>Domain</th><th>Container</th><th>Entry Count</th><th>Est. Payload</th></tr>\n";
 
     writeRow("Inventory", "Categories (m_catData)",          m_catData.size(),        sizeof(Inv::CatData));
     writeRow("Inventory", "Groups (m_grpData)",              m_grpData.size(),        sizeof(Inv::GrpData));
@@ -751,16 +765,19 @@ void StaticDataMgr::CreateStatusPage()
     writeRow("Factions",  "Agents (m_agentSystem)",          m_agentSystem.size(),    sizeof(uint32) * 2);
     writeRow("Industry",  "Blueprints (m_bpTypeData)",       m_bpTypeData.size(),     sizeof(EvERam::bpTypeData));
     writeRow("Industry",  "RAM Materials (m_ramMatl)",       m_ramMatl.size(),        sizeof(EvERam::RamMaterials));
+    writeRow("Industry",  "PI Materials",       			 m_commodities.size(),    sizeof(uint32) * 2); //m_resources, m_commodities, m_miscCommodities
     writeRow("Spawns",    "NPC Faction Groups (m_npcGroups)",m_npcGroups.size(),      sizeof(RatFactionGroups));
     writeRow("Spawns",    "NPC Spawn Classes (m_npcClasses)",m_npcClasses.size(),     sizeof(RatSpawnClass));
     writeRow("Loot",      "Loot Groups (m_LootGroupMap)",    m_LootGroupMap.size(),   sizeof(LootGroup));
-    writeRow("Loot",      "Type Profiles (m_TypeToProfile)", m_TypeToProfileMap.size(),sizeof(LootProfile));
+    writeRow("Loot",      "Loot Items  (m_LootTypeMap)",     m_LootTypeMap.size(),    sizeof(LootType));
     writeRow("Salvage",   "Ship->Wreck Map",                 m_WrecksToTypesMap.size(),sizeof(uint32) * 2);
+    writeRow("Salvage",   "Wreck Salvage Map",               m_salvageMap.size(),     sizeof(uint32) * 2); //m_salvage
+
     out << "</table>";
 
     // Faction Rat Roster Breakdown
-    out << "<h2>Faction NPC Hull Roster (Loaded in m_npcGroups / m_npcTypes)</h2>"
-    << "<table><tr><th>Faction ID</th><th>Faction Name</th><th>Frig</th><th>Dest</th><th>Cruiser</th><th>BC</th><th>BS</th><th>Hauler/Officer</th></tr>";
+    out << "<h2>Faction NPC Hull Roster (Loaded in m_npcGroups / m_npcTypes)</h2>\n"
+    << "<table><tr><th>Faction ID</th><th>Faction Name</th><th>Frig</th><th>Dest</th><th>Cruiser</th><th>BC</th><th>BS</th><th>Cmdr</th><th>Other</th></tr>\n";
 
     for (const auto& fPair : m_factionName) {
         const uint32 fID = fPair.first;
@@ -768,7 +785,7 @@ void StaticDataMgr::CreateStatusPage()
         if (range.first == range.second)
             continue;
 
-        uint32 counts[6] = { 0, 0, 0, 0, 0, 0 }; // Frig, Dest, Cruiser, BC, BS, Other
+        uint32 counts[7] = { 0, 0, 0, 0, 0, 0, 0 }; // Frig, Dest, Cruiser, BC, BS, Cmdr/Officer, Other
         for (auto itr = range.first; itr != range.second; ++itr) {
             const uint8 sClass = itr->second.shipClass;
             size_t typeCount = 0;
@@ -778,19 +795,42 @@ void StaticDataMgr::CreateStatusPage()
                 if (gItr != tItr->second.end())
                     typeCount += gItr->second.size();
             }
-
-            if (sClass <= NPC::Size::Frigate)        counts[0] += typeCount;
-            else if (sClass == NPC::Size::Destroyer) counts[1] += typeCount;
-            else if (sClass == NPC::Size::Cruiser)   counts[2] += typeCount;
-            else if (sClass == NPC::Size::BCruiser)  counts[3] += typeCount;
-            else if (sClass == NPC::Size::BShip)     counts[4] += typeCount;
-            else                                     counts[5] += typeCount;
+            if (sClass == Rat::ShipClass::Asteroid_Frigate || sClass == Rat::ShipClass::Asteroid_AdvancedFrigate ||
+            sClass == Rat::ShipClass::Deadspace_Frigate || sClass == Rat::ShipClass::Deadspace_AdvancedFrigate ||
+            sClass == Rat::ShipClass::Sleeper_Frigate || sClass == Rat::ShipClass::Mission_Frigate ||
+            sClass == Rat::ShipClass::Mission_AdvancedFrigate) {
+                counts[0] += typeCount;
+            } else if (sClass == Rat::ShipClass::Asteroid_Destroyer || sClass == Rat::ShipClass::Deadspace_Destroyer ||
+            sClass == Rat::ShipClass::Mission_Destroyer) {
+                counts[1] += typeCount;
+            } else if (sClass == Rat::ShipClass::Asteroid_Cruiser || sClass == Rat::ShipClass::Asteroid_AdvancedCruiser ||
+            sClass == Rat::ShipClass::Deadspace_Cruiser || sClass == Rat::ShipClass::Deadspace_AdvancedCruiser ||
+            sClass == Rat::ShipClass::Sleeper_Cruiser || sClass == Rat::ShipClass::Mission_Cruiser ||
+            sClass == Rat::ShipClass::Mission_AdvancedCruiser) {
+                counts[2] += typeCount;
+            } else if (sClass == Rat::ShipClass::Asteroid_Battlecruiser || sClass == Rat::ShipClass::Deadspace_Battlecruiser ||
+            sClass == Rat::ShipClass::Mission_Battlecruiser) {
+                counts[3] += typeCount;
+            } else if (sClass == Rat::ShipClass::Asteroid_Battleship || sClass == Rat::ShipClass::Deadspace_Battleship ||
+            sClass == Rat::ShipClass::Sleeper_Battleship || sClass == Rat::ShipClass::Mission_Battleship) {
+                counts[4] += typeCount;
+            } else if (sClass == Rat::ShipClass::Asteroid_CommanderFrigate || sClass == Rat::ShipClass::Asteroid_Officer ||
+            sClass == Rat::ShipClass::Asteroid_CommanderDestroyer || sClass == Rat::ShipClass::Asteroid_CommanderCruiser ||
+            sClass == Rat::ShipClass::Asteroid_CommanderBattlecruiser || sClass == Rat::ShipClass::Asteroid_CommanderBattleship ||
+            sClass == Rat::ShipClass::Deadspace_CommanderFrigate || sClass == Rat::ShipClass::Deadspace_CommanderDestroyer ||
+            sClass == Rat::ShipClass::Deadspace_CommanderCruiser || sClass == Rat::ShipClass::Deadspace_CommanderBattlecruiser ||
+            sClass == Rat::ShipClass::Deadspace_CommanderBattleship) {
+                counts[5] += typeCount;
+            } else {
+                counts[6] += typeCount;
+            }
         }
 
         out << "<tr><td>" << fID << "</td><td>" << fPair.second << "</td>"
         << "<td>" << counts[0] << "</td><td>" << counts[1] << "</td>"
         << "<td>" << counts[2] << "</td><td>" << counts[3] << "</td>"
-        << "<td>" << counts[4] << "</td><td>" << counts[5] << "</td></tr>";
+        << "<td>" << counts[4] << "</td><td>" << counts[5] << "</td>"
+        << "<td>" << counts[6] << "</td></tr>\n";
     }
 
     out << "</table></body></html>";
@@ -798,7 +838,6 @@ void StaticDataMgr::CreateStatusPage()
 
     std::rename(tmpPath.c_str(), finalPath.c_str());
 }
-
 
 void StaticDataMgr::GetCategory(uint8 catID, Inv::CatData& into)
 {
@@ -824,8 +863,9 @@ void StaticDataMgr::GetGroup(uint16 grpID, Inv::GrpData& into)
         into = itr->second;
 }
 
-const char* StaticDataMgr::GetGroupName(uint16 grpID)
-{
+const char* StaticDataMgr::GetGroupName(uint16 grpID) {
+    if (grpID == 0)
+        return "None";
     std::unordered_map<uint16, Inv::GrpData>::const_iterator itr = m_grpData.find(grpID);
     if (itr != m_grpData.end())
         return itr->second.name.c_str();
@@ -849,11 +889,14 @@ void StaticDataMgr::GetType(uint16 typeID, Inv::TypeData& into) {
 }
 
 const char* StaticDataMgr::GetTypeName(uint16 typeID) {
+    if (typeID == 0)
+        return "None";
+
     std::unordered_map<uint16, Inv::TypeData>::const_iterator itr = m_typeData.find(typeID);
     if (itr != m_typeData.end())
         return itr->second.name.c_str();
 
-    _log(DATA__ERROR, "GetGroupName() - Group %u not found in map", typeID);
+    _log(DATA__ERROR, "GetTypeName() - Type %u not found in map", typeID);
     return "None";
 }
 
@@ -1309,7 +1352,9 @@ void StaticDataMgr::GetLoot(float secValue, uint32 groupID, std::vector<LootList
     for (auto it = range.first; it != range.second; ++it) {
         _log(LOOT__INFO, "checking GroupID %u with %.2f chance", it->second.lootGroupID, it->second.dropChance);
         // make lootMap of lootGroupID's
+        uint8 poolTier = m_LootGroupTier[it->second.lootGroupID];
         if (MakeRandomFloat() < it->second.dropChance) {
+//poolTier == 0 → run your existing metaLevel 0..4 roll and match it2->second.metaLevel == metaLevel.
             randChance = MakeRandomFloat();  // chance in 1.0 - chance in -0.9
             if (randChance < four) {            //01 - 20
                 metaLevel = 4;
@@ -1322,7 +1367,7 @@ void StaticDataMgr::GetLoot(float secValue, uint32 groupID, std::vector<LootList
             } else {
                 metaLevel = 0;                  //49 - 30
             }
-
+//poolTier == 1 (Faction 7..9) or poolTier == 2 (Deadspace/Officer 10..14) → collect all matching items in range2 (it2->second.metaLevel >= 7) and pick one random item (lootGrpVec.push_back(candidates[MakeRandomUInt(0, candidates.size() - 1)]))
             /*need to figure out how to get faction loot for faction wrecks
              * test groupID for factions?
              *    elif meta_level == 7:
@@ -2258,31 +2303,31 @@ uint8 StaticDataMgr::GetRegionQuarter(uint32 regionID) {
 
     // caldari=1, minmatar=2, amarr=3, gallente=4, none=5
     switch (factionID) {
-        case factionCaldari:        //Caldari State
-        case factionGuristas:       //Guristas Pirates
+        case Faction::Caldari:        //Caldari State
+        case Faction::Guristas:       //Guristas Pirates
             return 1;
-        case factionMinmatar:       //Minmatar Republic
-        case factionAngel:          //Angel Cartel
+        case Faction::Minmatar:       //Minmatar Republic
+        case Faction::Angel:          //Angel Cartel
             return 2;
-        case factionAmarr:          //Amarr Empire
-        case factionAmmatar:        //Ammatar Mandate
-        case factionKhanid:         //Khanid Kingdom
-        case factionBloodRaider:    //Blood Raider Covenant
-        case factionSanshas:        //Sansha's Nation
+        case Faction::Amarr:          //Amarr Empire
+        case Faction::Ammatar:        //Ammatar Mandate
+        case Faction::Khanid:         //Khanid Kingdom
+        case Faction::BloodRaider:    //Blood Raider Covenant
+        case Faction::Sanshas:        //Sansha's Nation
             return 3;
-        case factionGallente:       //Gallente Federation
-        case factionSerpentis:      //Serpentis
+        case Faction::Gallente:       //Gallente Federation
+        case Faction::Serpentis:      //Serpentis
             return 4;
-        case factionJove:           //Jove Empire
-        case factionCONCORD:        //CONCORD Assembly
-        case factionSyndicate:      //The Syndicate
-        case factionInterBus:       //The InterBus
-        case factionORE:            //ORE
-        case factionThukker:        //Thukker Tribe
-        case factionSistersOfEVE:   //Servant Sisters of EVE
-        case factionSociety:        //The Society of Conscious Thought
-        case factionMordusLegion:   //Mordu's Legion Command
-        case factionUnknown:        //Rogue Drones
+        case Faction::Jove:           //Jove Empire
+        case Faction::CONCORD:        //CONCORD Assembly
+        case Faction::Syndicate:      //The Syndicate
+        case Faction::InterBus:       //The InterBus
+        case Faction::ORE:            //ORE
+        case Faction::Thukker:        //Thukker Tribe
+        case Faction::SistersOfEVE:   //Servant Sisters of EVE
+        case Faction::Society:        //The Society of Conscious Thought
+        case Faction::MordusLegion:   //Mordu's Legion Command
+        case Faction::Unknown:        //Rogue Drones
             return 5;
     }
     // default to 'none'
@@ -2291,35 +2336,35 @@ uint8 StaticDataMgr::GetRegionQuarter(uint32 regionID) {
 
 uint32 StaticDataMgr::GetFactionCorp(uint32 factionID) {
     switch (factionID) {
-        case factionAngel:          return corpArchangels;
-        case factionSanshas:        return corpTruePower;
-        case factionBloodRaider:    return corpBloodRaider;
-        case factionGuristas:       return corpGuristas;
-        case factionSerpentis:      return corpSerpentis;
-        case factionUnknown:        return corpRogueDrones;
+        case Faction::Angel:          return corpArchangels;
+        case Faction::Sanshas:        return corpTruePower;
+        case Faction::BloodRaider:    return corpBloodRaider;
+        case Faction::Guristas:       return corpGuristas;
+        case Faction::Serpentis:      return corpSerpentis;
+        case Faction::Unknown:        return corpRogueDrones;
 
-        case factionCONCORD:        return corpCONCORD;
-        case factionInterBus:       return corpInterbus;
-        case factionSociety:        return corpSocietyofCT;
-        case factionMordusLegion:   return corpMordusLegion;
+        case Faction::CONCORD:        return corpCONCORD;
+        case Faction::InterBus:       return corpInterbus;
+        case Faction::Society:        return corpSocietyofCT;
+        case Faction::MordusLegion:   return corpMordusLegion;
 
-        case factionCaldari:        return corpCaldariNavy;
-        case factionORE:            return corpORE;
-        case factionAmarr:          return corpAmarrNavy;
-        case factionGallente:       return corpGuristas;
-        case factionJove:           return corpJovianDirectorate;
-        case factionAmmatar:        return corpAmmatarConsulate;
+        case Faction::Caldari:        return corpCaldariNavy;
+        case Faction::ORE:            return corpORE;
+        case Faction::Amarr:          return corpAmarrNavy;
+        case Faction::Gallente:       return corpGuristas;
+        case Faction::Jove:           return corpJovianDirectorate;
+        case Faction::Ammatar:        return corpAmmatarConsulate;
 
-        case factionKhanid:         return corpKhanidNavy;
-        case factionThukker:        return corpThukkerMix;
-        case factionSistersOfEVE:   return corpSoE;
+        case Faction::Khanid:         return corpKhanidNavy;
+        case Faction::Thukker:        return corpThukkerMix;
+        case Faction::SistersOfEVE:   return corpSoE;
 
-        case factionNoFaction:
+        case Faction::None:
         default:                    return 0;
 
-        //case factionSleeper:    return corpRogueDrones;
-        //case factionMinmatar:        return corp;
-        //case factionSyndicate:    return corps;
+        //case Faction::Sleeper:    return corpRogueDrones;
+        //case Faction::Minmatar:        return corp;
+        //case Faction::Syndicate:    return corps;
     }
 
     return 0;
@@ -2346,34 +2391,34 @@ const char* StaticDataMgr::GetRaceName(uint8 raceID) {
 
 uint32 StaticDataMgr::GetRaceFaction(uint8 raceID) {
     switch (raceID) {
-        case Char::Race::Caldari:       return factionCaldari;
-        case Char::Race::Minmatar:      return factionMinmatar;
-        case Char::Race::Amarr:         return factionAmarr;
-        case Char::Race::Sansha:        return factionSanshas;
-        case Char::Race::Ammatar:       return factionAmmatar;
-        case Char::Race::Gallente:      return factionGallente;
-        case Char::Race::Guristas:      return factionGuristas;
-        case Char::Race::Serpentis:     return factionSerpentis;
-        case Char::Race::Jove:          return factionJove;
-        case Char::Race::Pirate:        return factionNoFaction;
-        case Char::Race::Sleeper:       return factionSleeper;
-        case Char::Race::ORE:           return factionORE;
+        case Char::Race::Caldari:       return Faction::Caldari;
+        case Char::Race::Minmatar:      return Faction::Minmatar;
+        case Char::Race::Amarr:         return Faction::Amarr;
+        case Char::Race::Sansha:        return Faction::Sanshas;
+        case Char::Race::Ammatar:       return Faction::Ammatar;
+        case Char::Race::Gallente:      return Faction::Gallente;
+        case Char::Race::Guristas:      return Faction::Guristas;
+        case Char::Race::Serpentis:     return Faction::Serpentis;
+        case Char::Race::Jove:          return Faction::Jove;
+        case Char::Race::Pirate:        return Faction::None;
+        case Char::Race::Sleeper:       return Faction::Sleeper;
+        case Char::Race::ORE:           return Faction::ORE;
     }
     // default to none
-    return factionNoFaction;
+    return Faction::None;
 }
 
 uint8 StaticDataMgr::GetFactionRace(uint32 factionID) {
     switch (factionID) {
-        case factionCaldari:        return Char::Race::Caldari;
-        case factionMinmatar:       return Char::Race::Minmatar;
-        case factionAmarr:          return Char::Race::Amarr;
-        case factionGallente:       return Char::Race::Gallente;
-        case factionJove:           return Char::Race::Jove;
-        case factionNoFaction:      return Char::Race::Pirate;
-        case factionSleeper:        return Char::Race::Sleeper;
-        case factionORE:            return Char::Race::ORE;
-        case factionAmmatar:        return Char::Race::Ammatar;
+        case Faction::Caldari:        return Char::Race::Caldari;
+        case Faction::Minmatar:       return Char::Race::Minmatar;
+        case Faction::Amarr:          return Char::Race::Amarr;
+        case Faction::Gallente:       return Char::Race::Gallente;
+        case Faction::Jove:           return Char::Race::Jove;
+        case Faction::None:           return Char::Race::Pirate;
+        case Faction::Sleeper:        return Char::Race::Sleeper;
+        case Faction::ORE:            return Char::Race::ORE;
+        case Faction::Ammatar:        return Char::Race::Ammatar;
     }
     // default to Gallente
     return Char::Race::Gallente;
@@ -2602,7 +2647,7 @@ const char* StaticDataMgr::GetAgentTypeName(uint8 typeID) {
 
 uint16 StaticDataMgr::GetHaulerTypeID(uint32 faction, uint8 level) {
     switch (faction) {
-        case factionAngel: {
+        case Faction::Angel: {
             // this may be best option to spawn correct hauler...certainly the easiest to code
             // there are 12 types for each faction
             switch (level) {
@@ -2645,7 +2690,7 @@ uint16 StaticDataMgr::GetHaulerTypeID(uint32 faction, uint8 level) {
             }
         }
 
-        case factionBloodRaider: {
+        case Faction::BloodRaider: {
             switch (level) {
                 case 0: {       //Ferrier    1H 4F 1D
                     return 13699; //   Ferrier 135m3
@@ -2686,7 +2731,7 @@ uint16 StaticDataMgr::GetHaulerTypeID(uint32 faction, uint8 level) {
             }
         }
 
-        case factionGuristas: {
+        case Faction::Guristas: {
             switch (level) {
                 case 0: {       //Ferrier    1H 4F 1D
                     return 13723; //  Ferrier        125m3
@@ -2727,7 +2772,7 @@ uint16 StaticDataMgr::GetHaulerTypeID(uint32 faction, uint8 level) {
             }
         }
 
-        case factionSanshas: {
+        case Faction::Sanshas: {
             switch (level) {
                 case 0: {       //Ferrier    1H 4F 1D
                     return 13735; //  Ferrier        200m3
@@ -2768,7 +2813,7 @@ uint16 StaticDataMgr::GetHaulerTypeID(uint32 faction, uint8 level) {
             }
         }
 
-        case factionSerpentis: {
+        case Faction::Serpentis: {
             switch (level) {
                 case 0: {       //Ferrier    1H 4F 1D
                     return 13712; //   Ferrier        140m3
@@ -2809,7 +2854,7 @@ uint16 StaticDataMgr::GetHaulerTypeID(uint32 faction, uint8 level) {
             }
         }
 
-        case factionUnknown: {
+        case Faction::Unknown: {
             switch (level) {
                 case 0: {       //Ferrier    1H 4F 1D
                     return 32910; //   Ferrier        80m3
@@ -2864,21 +2909,21 @@ uint32 StaticDataMgr::GetRandomRatFactionID() {
         // factionCONCORD       = 500006,
         // factionAmmatar       = 500007,      // Amarr + Minmatar
         // factionKhanid        = 500008,
-        case 0: return factionSyndicate; //     = 500009,
-        case 1: return factionGuristas; //       = 500010,      // Caldari + Gallente
-        case 2: return factionAngel; //          = 500011,      // Minmatar + Gallente (depends on skill order)
-        case 3: return factionBloodRaider; //    = 500012,      // Minmatar + Amarr
+        case 0: return Faction::Syndicate; //     = 500009,
+        case 1: return Faction::Guristas; //       = 500010,      // Caldari + Gallente
+        case 2: return Faction::Angel; //          = 500011,      // Minmatar + Gallente (depends on skill order)
+        case 3: return Faction::BloodRaider; //    = 500012,      // Minmatar + Amarr
         // factionInterBus      = 500013,
         // factionORE           = 500014,
         // factionThukker       = 500015,
         // factionSistersOfEVE  = 500016,
-        case 4: return factionSociety; //        = 500017,      // SoCT
-        case 5: return factionMordusLegion; //   = 500018,
-        case 6: return factionSanshas; //        = 500019,      // Caldari + Amarr
-        case 7: return factionSerpentis; //      = 500020,      // Minmatar + Gallente (depends on skill order)
-        case 8: return factionUnknown; //        = 500021,      // this is rogue drone faction  (took me long enough...20Sep25)
+        case 4: return Faction::Society; //        = 500017,      // SoCT
+        case 5: return Faction::MordusLegion; //   = 500018,
+        case 6: return Faction::Sanshas; //        = 500019,      // Caldari + Amarr
+        case 7: return Faction::Serpentis; //      = 500020,      // Minmatar + Gallente (depends on skill order)
+        case 8: return Faction::Unknown; //        = 500021,      // this is rogue drone faction  (took me long enough...20Sep25)
        // case 0: return "factionSleeper"; //        = 500022
-        default: return factionSanshas;
+        default: return Faction::Sanshas;
     }
 }
 
@@ -2888,50 +2933,61 @@ uint16 StaticDataMgr::GetRandFactionRat(uint32 factionID)
     if (range.first == range.second)
         return Item::Type::GistiiHijacker;
 
-    // Weighted hull roll: 50% Frigate, 15% Destroyer, 20% Cruiser, 10% BC, 5% BS
+    // 1. Gather all distinct groupIDs belonging to this faction
+    std::set<uint16> factionGroupIDs;
+    for (auto itr = range.first; itr != range.second; ++itr) {
+        if (itr->second.groupID > 0)
+            factionGroupIDs.insert(itr->second.groupID);
+    }
+    if (factionGroupIDs.empty())
+        return Item::Type::GistiiHijacker;
+
+    // 2. Weighted hull roll: 50% Frigate, 15% Destroyer, 20% Cruiser, 10% BC, 5% BS
     const uint32 roll = MakeRandomUInt(1, 100);
-    uint8 desiredClass = Rat::Hull::Frigate;
-    if (roll <= 50) {
-        desiredClass = Rat::Hull::Frigate;
-    } else if (roll <= 65) {
-        desiredClass = Rat::Hull::Destroyer;
-    } else if (roll <= 85) {
-        desiredClass = Rat::Hull::Cruiser;
-    } else if (roll <= 95) {
-        desiredClass = Rat::Hull::BCruiser;
+    uint8 desiredHull = Rat::Hull::Frigate;
+    if (factionID == Faction::Sleeper) {
+        if (roll <= 50)      desiredHull = Rat::Hull::SleeperFrig;
+        else if (roll <= 85) desiredHull = Rat::Hull::SleeperCruiser;
+        else                 desiredHull = Rat::Hull::SleeperBS;
     } else {
-        desiredClass = Rat::Hull::BShip;
+        if (roll <= 50)      desiredHull = Rat::Hull::Frigate;
+        else if (roll <= 65) desiredHull = Rat::Hull::Destroyer;
+        else if (roll <= 85) desiredHull = Rat::Hull::Cruiser;
+        else if (roll <= 95) desiredHull = Rat::Hull::BCruiser;
+        else                 desiredHull = Rat::Hull::BShip;
     }
 
-    // Prefer matching groups for desiredClass; fall back to any combat class (Frigate..BShip)
-    std::vector<const RatFactionGroups*> preferred;
-    std::vector<const RatFactionGroups*> fallback;
-    for (auto itr = range.first; itr != range.second; ++itr) {
-        const uint8 sClass = itr->second.shipClass;
-        if (sClass >= Rat::Hull::Frigate && sClass <= Rat::Hull::BShip) {
-            fallback.push_back(&itr->second);
-            if (sClass == desiredClass) {
-                preferred.push_back(&itr->second);
+    // 3. Collect matching typeIDs for desiredHull, plus fallback across all combat Rat::Hull tiers
+    static const uint8 kCombatHulls[] = {
+        Rat::Hull::Frigate, Rat::Hull::AdvFrigate, Rat::Hull::Destroyer,
+        Rat::Hull::Cruiser, Rat::Hull::AdvCruiser, Rat::Hull::BCruiser,
+        Rat::Hull::BShip,   Rat::Hull::SleeperFrig, Rat::Hull::SleeperCruiser,
+        Rat::Hull::SleeperBS
+    };
+
+    std::vector<uint16> preferredTypes;
+    std::vector<uint16> fallbackTypes;
+
+    for (uint8 hull : kCombatHulls) {
+        auto tRange = m_npcTypes.equal_range(hull);
+        for (auto tItr = tRange.first; tItr != tRange.second; ++tItr) {
+            for (const auto& gPair : tItr->second) {
+                if (factionGroupIDs.find(gPair.first) == factionGroupIDs.end())
+                    continue;
+                for (uint16 typeID : gPair.second) {
+                    fallbackTypes.push_back(typeID);
+                    if (hull == desiredHull)
+                        preferredTypes.push_back(typeID);
+                }
             }
         }
     }
 
-    const auto& pool = !preferred.empty() ? preferred : fallback;
+    const auto& pool = !preferredTypes.empty() ? preferredTypes : fallbackTypes;
     if (pool.empty())
         return Item::Type::GistiiHijacker;
 
-    const RatFactionGroups* picked = pool[MakeRandomUInt(0, static_cast<uint32>(pool.size() - 1))];
-
-    auto tRange = m_npcTypes.equal_range(picked->shipClass);
-    for (auto tItr = tRange.first; tItr != tRange.second; ++tItr) {
-        auto gItr = tItr->second.find(picked->groupID);
-        if (gItr != tItr->second.end() && !gItr->second.empty()) {
-            const rt_typeIDs& types = gItr->second;
-            return types[MakeRandomUInt(0, static_cast<uint32>(types.size() - 1))];
-        }
-    }
-
-    return Item::Type::GistiiHijacker;
+    return pool[MakeRandomUInt(0, static_cast<uint32>(pool.size() - 1))];
 }
 
 uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
@@ -2964,7 +3020,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 29033:   // Amarr Elite Freighter Wreck
         case 27927:  //  Mission Amarr Carrier Wreck
         case 30822: { //   Amarr Advanced Cruiser Wreck
-            return factionAmarr;
+            return Faction::Amarr;
         } break;
 
         case 26491:  //    Caldari Battlecruiser Wreck
@@ -2994,7 +3050,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 27047:  //    Caldari Large Wreck
         case 27048:  //    Caldari Medium Wreck
         case 27049: {  //    Caldari Small Wreck
-            return factionCaldari;
+            return Faction::Caldari;
         } break;
 
         case 29035:  //    Gallente Elite Freighter Wreck
@@ -3024,7 +3080,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 26532:  //    Gallente Rookie ship Wreck
         case 26533:  //    Gallente Shuttle Wreck
         case 26534: { //   Gallente Titan Wreck
-            return factionGallente;
+            return Faction::Gallente;
         } break;
 
         case 26535:  //    Minmatar Battlecruiser Wreck
@@ -3054,37 +3110,37 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 27041:  //    Minmatar Large Wreck
         case 27042:  //    Minmatar Medium Wreck
         case 27043: { //   Minmatar Small Wreck
-            return factionMinmatar;
+            return Faction::Minmatar;
         } break;
 
         case 26972:  //    Faction Drone Wreck   - faction police drones
         case 26939:  //   CONCORD Large Wreck
         case 26940:  //    CONCORD Medium Wreck
         case 26941: { //    CONCORD Small Wreck
-            return factionCONCORD;
+            return Faction::CONCORD;
         } break;
 
         case 27044:  //    Khanid Large Wreck
         case 27045:  //    Khanid Medium Wreck
         case 27046: { //   Khanid Small Wreck
-            return factionKhanid;
+            return Faction::Khanid;
         } break;
 
         case 27056:  //    Thukker Large Wreck
         case 27057:  //    Thukker Medium Wreck
         case 27058: { //    Thukker Small Wreck
-            return factionThukker;
+            return Faction::Thukker;
         } break;
 
         case 27060:  //   Mordu Large Wreck
         case 27061:  //   Mordu Medium Wreck
         case 27062: { //    Mordu Small Wreck
-            return factionMordusLegion;
+            return Faction::MordusLegion;
         } break;
 
         case 28603:  //   Rorqual Wreck
         case 29639: { //    Orca Wreck
-            return factionORE;
+            return Faction::ORE;
         } break;
 
         case 30457:  //    Sleeper Small Advanced Wreck
@@ -3097,7 +3153,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 30494:  //   Sleeper Large Basic Wreck
         case 30495:  //   Sleeper Large Intermediate Wreck
         case 30496: { //    Sleeper Large Advanced Wreck
-            return factionSleeper;
+            return Faction::Sleeper;
         } break;
 
         case 26561:  //   Angel Small Wreck
@@ -3107,7 +3163,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 26699:  //   Angel Medium Commander Wreck
         case 26565:  //   Angel Large Commander Wreck
         case 26566: { //   Angel Officer Wreck
-            return factionAngel;
+            return Faction::Angel;
         } break;
 
         case 26567:  //   Blood Small Wreck
@@ -3117,7 +3173,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 26571:  //   Blood Medium Commander Wreck
         case 26700:  //   Blood Large Commander Wreck
         case 26572: { //   Blood Officer Wreck
-            return factionBloodRaider;
+            return Faction::BloodRaider;
         } break;
 
         case 26573:  //   Guristas Small Wreck
@@ -3127,7 +3183,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 26577:  //   Guristas Medium Commander Wreck
         case 26701:  //   Guristas Large Commander Wreck
         case 26578: { //   Guristas Officer Wreck
-            return factionGuristas;
+            return Faction::Guristas;
         } break;
 
         case 26579:  //   Sanshas Small Wreck
@@ -3138,7 +3194,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 26702:  //   Sanshas Large Commander Wreck
         case 26584:  //   Sanshas Officer Wreck
         case 3260: { //   Sanshas Supercarrier Wreck
-            return factionSanshas;
+            return Faction::Sanshas;
         } break;
 
         case 26585:  //   Serpentis Small Wreck
@@ -3148,7 +3204,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 26589:  //   Serpentis Medium Commander Wreck
         case 26703:  //   Serpentis Large Commander Wreck
         case 26590: { //   Serpentis Officer Wreck
-            return factionSerpentis;
+            return Faction::Serpentis;
         } break;
 
         case 26591:  //   Rogue Small Wreck
@@ -3160,7 +3216,7 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 28221:  //   Rogue Large Commander Wreck
         case 28222:  //   Rogue Medium Commander Wreck
         case 28223: { //   Rogue Small Commander Wreck
-            return factionUnknown;
+            return Faction::Unknown;
         } break;
 
         // generic wrecks
@@ -3174,12 +3230,12 @@ uint32 StaticDataMgr::GetWreckFaction(uint32 typeID) {
         case 27202:  //   Convoy Wreck
         case 27286:  //   Pirate Drone Wreck
         case 26560: { //   Pirate Wreck
-            return factionNoFaction;
+            return Faction::None;
         } break;
     }
 
     // safe default
-    return factionNoFaction;
+    return Faction::None;
 
     /*
      *    28255 :  //   Mission Faction Freighter Wreck

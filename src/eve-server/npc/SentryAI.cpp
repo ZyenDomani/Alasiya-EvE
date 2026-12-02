@@ -197,7 +197,7 @@ void SentryAI::CheckDistance(SpaceEntity* pTarget)
 
 void SentryAI::ClearTarget(SpaceEntity* pTarget) {
     m_npc->TargetMgr()->ClearTarget(pTarget);
-    //m_npc->TargetMgr()->OnTarget(pTarget, TargMgr::Mode::Lost);
+    //m_npc->TargetMgr()->OnTarget(pTarget, TargetManager::Mode::Lost);
 
     if (m_npc->TargetMgr()->HasNoTargets())
         SetIdle();
@@ -205,7 +205,7 @@ void SentryAI::ClearTarget(SpaceEntity* pTarget) {
 
 void SentryAI::ClearAllTargets() {
     m_npc->TargetMgr()->ClearAllTargets();
-    //m_npc->TargetMgr()->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::ClientReq);
+    //m_npc->TargetMgr()->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::ClientReq);
 }
 
 void SentryAI::Target(SpaceEntity* pTarget) {

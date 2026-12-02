@@ -122,3 +122,4 @@ private:
     /** Encode type map. */
     static std::map<std::string, std::string> smEncTypes;
 };
+

@@ -401,6 +401,8 @@ void SystemManager::ClearStressWarps() {
     for (auto itr = m_npcWarpInMap.begin(); itr != m_npcWarpInMap.end(); ) {
         NPC* pNPC = itr->second;
         if ((pNPC != nullptr) && (pNPC->GetSpawnMgr() == nullptr)) {
+            // add to system to complete data creation before deletion
+            AddNPC(pNPC);
             itr = m_npcWarpInMap.erase(itr);
             // SafeDelete(pNPC) happens in StressTestMgr::Clear() loop, or delete here if not yet in fleet.entities
         } else {
@@ -481,8 +483,8 @@ bool SystemManager::LoadSystemStatics() {
         if (!pSE->LoadExtras())
             _log(INV__WARNING, "SystemManager::LoadSystemStatics() - Failed to load additional data for entity %u. Continuing.", cur.itemID);
 
-        m_entities[cur.itemID] = pSE;
-        m_staticEntities[cur.itemID] = pSE;
+        m_entities.emplace(cur.itemID, pSE);
+        m_staticEntities.emplace(cur.itemID, pSE);
         AddItemToInventory(pSE->GetSelf());
     }
 
@@ -585,7 +587,7 @@ void SystemManager::AddClient(Client* pClient, bool count/*false*/, bool jump/*f
     if (pClient == nullptr)
         return;
     if (m_clients.find(pClient->GetCharacterID()) == m_clients.end()) {
-        m_clients[pClient->GetCharacterID()] = pClient;
+        m_clients.emplace(pClient->GetCharacterID(), pClient);
         _log(PLAYER__TRACE, "%s(%u): Added to system manager for %s(%u) - %zu clients now in system. count %s", \
                     pClient->GetName(), pClient->GetCharacterID(), m_data.name.c_str(), m_data.systemID, m_clients.size(), count?"true":"false");
     } else {
@@ -677,7 +679,7 @@ void SystemManager::AddNPC(NPC* pNPC) {
     if (m_npcs.find(itemID) != m_npcs.end()) {
         _log(ITEM__WARNING, "%s(%u): Called AddNPC(), but they're already in %s(%u).  Check bubble.", pNPC->GetName(), itemID, m_data.name.c_str(), m_data.systemID);
     } else {
-        m_npcs[itemID] = pNPC;
+        m_npcs.emplace(itemID, pNPC);
     }
 
     _log(NPC__TRACE, "%s(%u): Added to system manager for %s(%u)", pNPC->GetName(), pNPC->GetID(), m_data.name.c_str(), m_data.systemID);
@@ -943,7 +945,7 @@ void SystemManager::DoSpawnForBubble(SystemBubble* pBubble, uint8 type/*normal*/
     }
 
     if (error == Bubble::Error::None) {
-        m_ratBubbles[pBubble->GetID()] = pBubble;
+        m_ratBubbles.emplace(pBubble->GetID(), pBubble);
         if (is_log_enabled(SPAWN__TRACE))
             _log(SPAWN__TRACE, "SystemManager::DoSpawnForBubble() completed for bubble %u in %s(%u).  %u/%u active belt/gate spawns.", \
                         pBubble->GetID(), m_data.name.c_str(), m_data.systemID, m_activeRatSpawns, m_activeGateSpawns);
@@ -990,6 +992,7 @@ void SystemManager::MakeMissile(MoveData* mData) {
     Vector3d targetVec = pTargetSE->GetPosition() - pMissile->GetPosition();
     double distance = targetVec.Length();
     float missileSpeed = pMissile->GetSelf()->GetAttribute(AttrMaxVelocity).get_float();
+    // this isnt right for defenders intercepting another missile...
     float travelTime = (distance / missileSpeed);
     if (travelTime < 1.0f) {
         // min 1s
@@ -1003,14 +1006,12 @@ void SystemManager::MakeMissile(MoveData* mData) {
     const double invDist = 1.0 / distance;
     Vector3d head = targetVec * invDist;
     mData->SetHeading(head);
-    mData->SetMyVelocity(head * missileSpeed);
-    mData->SetSpeed(missileSpeed);
-    mData->SetBallMode(Ball::Mode::MISSILE);
-    mData->SetTicStamp(m_ticStamp);
-
     /* set move variables for max velocity */
     mData->SetASF(1.0f);
-    BallPark::SetSpeedFraction(mData, 1.0f);
+    mData->SetUSF(1.0f);
+    mData->SetMyVelocity(head * missileSpeed);
+    mData->SetBallMode(Ball::Mode::MISSILE);
+    mData->SetTicStamp(m_ticStamp);
 
     AddEntity(pMissile, false); // we are not adding missiles to anomaly map
 
@@ -1026,17 +1027,17 @@ void SystemManager::MakeMissile(MoveData* mData) {
     }
 
     std::vector<PyTuple*> updates;
-    SetBallSpeed maxspeed;
-        maxspeed.entityID = pMissile->GetID();
-        maxspeed.speed = missileSpeed;
-    updates.push_back(maxspeed.Encode());
-    Rsp_LaunchMissile miss;
-        miss.missileID = pMissile->GetID();
-        miss.targetID = pTargetSE->GetID();
-        miss.shipID = pMissile->GetLauncherID();
-        miss.start = 1;
-        miss.active = 1;
-    updates.push_back(miss.Encode());
+    SetBallSpeed sbs;
+        sbs.entityID = pMissile->GetID();
+        sbs.speed = missileSpeed;
+    updates.push_back(sbs.Encode());
+    Rsp_LaunchMissile launchMissile;
+        launchMissile.missileID = pMissile->GetID();
+        launchMissile.targetID = pTargetSE->GetID();
+        launchMissile.shipID = pMissile->GetLauncherID();
+        launchMissile.start = 1;
+        launchMissile.active = 1;
+    updates.push_back(launchMissile.Encode());
     SendDestinyUpdates(pMissile, updates); //consumed
 }
 
@@ -1045,7 +1046,7 @@ void SystemManager::GetSpawnBubbles(SpawnBubbleMap &bubbleMap) {
     if (is_log_enabled(SPAWN__MESSAGE))
         _log(SPAWN__MESSAGE, "SystemManager::GetSpawnBubbles() - called for %s(%u)", m_data.name.c_str(), m_data.systemID);
     for (auto &cur : m_ratBubbles)
-        bubbleMap[cur.first] = cur.second;
+        bubbleMap.emplace(cur.first, cur.second);
 }
 
 void SystemManager::RemoveSpawnBubble(SystemBubble* pBubble) {
@@ -1436,6 +1437,11 @@ void SystemManager::GetCivPath(SpaceEntity* pOrig, SpaceEntity* pDest) {
     // method to get travel points for Civilian ships using system objects (gates/stations)
 }
 
+Vector3d SystemManager::GetStrongHold(uint32 factionID) {
+    // this will return the bubble center of the anomaly/signature if the given faction if exists
+    return NULL_ORIGIN;
+}
+
 
 
 void SystemManager::UpdateContainerFleetID(uint32 ownerID, uint32 fleetID) {
@@ -1582,7 +1588,7 @@ void SystemManager::SendDestinyUpdates(SpaceEntity* mySE, std::vector<PyTuple*>&
                 if (is_log_enabled(DESTINY__UPDATES))
                     _log( DESTINY__UPDATES, "[%u] DM::SendUpdates() - BubbleCasting %zu DestinyUpdates as Self-Only to bubbleID %u from %s(%u)", \
                             m_ticStamp, updates.size(), mySE->SysBubble()->GetID(), mySE->GetName(), mySE->GetID() );
-                mySE->SysBubble()->BubblecastDestinyUpdate(updates, "DestinyUpdates");
+                mySE->SysBubble()->BubblecastUpdate(updates, "DestinyUpdates");
             } else {
                 for (auto &cur : updates)
                     PySafeDecRef(cur);
@@ -1612,7 +1618,7 @@ void SystemManager::SendDestinyUpdates(SpaceEntity* mySE, std::vector<PyTuple*>&
                     m_ticStamp, updates.size(), mySE->SysBubble()->GetID(),   \
                     (mySE->HasPilot()?mySE->GetPilot()->GetName():mySE->GetName()), \
                     (mySE->HasPilot()?mySE->GetPilot()->GetCharID():mySE->GetID()) );
-        mySE->SysBubble()->BubblecastDestinyUpdate(updates, "DestinyUpdates");
+        mySE->SysBubble()->BubblecastUpdate(updates, "DestinyUpdates");
     } else {
         _log(DESTINY__WARNING, "[%u] DM::SendUpdates() - Cannot BubbleCast %zu DestinyUpdates; entity (%u) is not in any bubble. (mySE->SysBubble() == nullptr)", \
                 m_ticStamp, updates.size(), mySE->GetID() );
@@ -1636,7 +1642,7 @@ void SystemManager::SendSingleEvent(SpaceEntity* mySE, PyTuple** ev, bool self_o
                 if (is_log_enabled(DESTINY__UPDATES))
                     _log( DESTINY__UPDATES, "[%u] DM::SingleEvent() - Self-Only to bubbleID %u from %s(%u)", \
                             m_ticStamp, mySE->SysBubble()->GetID(), mySE->GetName(), mySE->GetID() );
-                mySE->SysBubble()->BubblecastDestinyEvent(ev, "DestinyEvent");
+                mySE->SysBubble()->BubblecastEvent(ev, "DestinyEvent");
             }
             return;
         }
@@ -1662,7 +1668,7 @@ void SystemManager::SendSingleEvent(SpaceEntity* mySE, PyTuple** ev, bool self_o
                     m_ticStamp, mySE->SysBubble()->GetID(),   \
                     (mySE->HasPilot()?mySE->GetPilot()->GetName():mySE->GetName()),\
                     (mySE->HasPilot()?mySE->GetPilot()->GetCharID():mySE->GetID()) );
-        mySE->SysBubble()->BubblecastDestinyEvent(ev, "Single DestinyEvent" );
+        mySE->SysBubble()->BubblecastEvent(ev, "Single DestinyEvent" );
     } else {
         _log(DESTINY__WARNING, "[%u] DM::SingleEvent() - Cannot BubbleCast: entity %s(%u) is not in any bubble. (mySE->SysBubble() == nullptr)", \
                 m_ticStamp, mySE->GetName(), mySE->GetID() );
@@ -1682,7 +1688,7 @@ void SystemManager::SendSingleUpdate(SpaceEntity* mySE, PyTuple **up, bool self_
                 if (is_log_enabled(DESTINY__UPDATES))
                     _log( DESTINY__UPDATES, "[%u] DM::SingleUpdate() Self-Only to bubbleID %u from %s(%u)", \
                             m_ticStamp, mySE->SysBubble()->GetID(), mySE->GetName(), mySE->GetID() );
-                mySE->SysBubble()->BubblecastDestinyUpdate(up, "Single Self-Only DestinyUpdate");
+                mySE->SysBubble()->BubblecastUpdate(up, "Single Self-Only DestinyUpdate");
             }
             return;
         }
@@ -1710,7 +1716,7 @@ void SystemManager::SendSingleUpdate(SpaceEntity* mySE, PyTuple **up, bool self_
                     m_ticStamp, mySE->SysBubble()->GetID(),   \
                     (mySE->HasPilot()?mySE->GetPilot()->GetName():mySE->GetName()),\
                     (mySE->HasPilot()?mySE->GetPilot()->GetCharID():mySE->GetID()) );
-        mySE->SysBubble()->BubblecastDestinyUpdate(up, "Single DestinyUpdate" );
+        mySE->SysBubble()->BubblecastUpdate(up, "Single DestinyUpdate" );
     } else {
         _log(DESTINY__WARNING, "[%u] DM::SingleUpdate() - Cannot BubbleCast: entity %s(%u) is not in any bubble. (mySE->SysBubble() == nullptr)", \
                 m_ticStamp, mySE->GetName(), mySE->GetID() );

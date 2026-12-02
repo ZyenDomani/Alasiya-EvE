@@ -16,7 +16,7 @@
  */
 
 namespace EvE {
-    namespace GFXID {
+    struct GFXID {
 
 enum {
     shieldBoosting =   4,     // effects.ShieldBoosting
@@ -195,6 +195,7 @@ enum {
     unusedEntityTrackingDisrupt4 =   4980,     // effects.ElectronicAttributeModifyTarget
     unusedEntityTrackingDisrupt5 =   4981,     // effects.ElectronicAttributeModifyTarget
     entityTrackingDisrupt =   4982,     // effects.ElectronicAttributeModifyTarget
+    // nothing below in crucible
     orbitalStrike =   5141,     // effects.OrbitalStrike      -- for dust514
     salvageDroneEffect =   5163,     // effects.Salvaging
     modifyActiveShieldResonancePostPercent =   5230,     // effects.ModifyShieldResonance
@@ -209,7 +210,7 @@ enum {
     cloakingPrototype =   5945,     // effects.CloakingPrototype  -- not in Crucible
     shipModeScanStrengthPostDiv =   6012,     // effects.ScanStrengthBonusActivate
 };
-    }
+    };
 }
 
 #endif  //EVE_EFFECTS_H

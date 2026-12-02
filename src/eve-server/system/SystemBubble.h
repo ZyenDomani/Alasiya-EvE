@@ -23,8 +23,8 @@
     Author:        Zhur
     Rewrite:    Allan
 */
-#ifndef _EVE_SERVER_SYSTEM_BUBBLE_H_
-#define _EVE_SERVER_SYSTEM_BUBBLE_H_
+
+#pragma once
 
 #include <map>
 #include <vector>
@@ -32,7 +32,7 @@
 #include "../eve-server.h"
 
 namespace Bubble {
-    namespace Type {
+    struct Type {
         enum {
             Normal              = 0,    // bubble not specified below
             Ice                 = 1,
@@ -44,8 +44,8 @@ namespace Bubble {
             Escalation          = 7
             // should we classify pos here also?  what about poco?  station?
         };
-    }
-    namespace Error {
+    };
+    struct Error {
         enum {
             None                 = 0,
             BubbleNull           = 1,
@@ -56,7 +56,7 @@ namespace Bubble {
             PrepFail             = 6,
             NotAllowed           = 7
         };
-    }
+    };
 }
 
 class Client;
@@ -86,7 +86,7 @@ public:
     /* for spawn system     -allan 15July15 */
     void Process();
     void SetBelt(InventoryItemRef itemRef);
-    void SetGate(uint32 gateID);
+    void SetGate(SpaceEntity* pGateSE);
     void ResetBubbleRatSpawn();
 
     /*  for new collision system */
@@ -125,8 +125,9 @@ public:
     double z() const                                    { return m_center.z; }
     uint16 GetID()                                      { return m_bubbleID; }
     uint32 GetSystemID();
-    Vector3d GetCenter()                                  { return m_center; }
+    Vector3d GetCenter()                                { return m_center; }
     ContainerSE* GetCenterMarker()                      { return m_centerSE; }
+    SpaceEntity* GetGate()                              { return m_gateSE; }
 
     void clear();
     void PrintEntityList();
@@ -141,16 +142,16 @@ public:
     void AddBallExclusive(SpaceEntity* about_who);
 
     //send a set of destiny updates to every client in the bubble.
-    void BubblecastDestinyUpdate(std::vector<PyTuple*> &updates, const char* desc) const;
+    void BubblecastUpdate(std::vector<PyTuple*> &updates, const char* desc) const;
     //send a set of destiny events to every client in the bubble.
-    void BubblecastDestinyEvent(std::vector<PyTuple*> &events, const char* desc) const;
+    void BubblecastEvent(std::vector<PyTuple*> &events, const char* desc) const;
     //send a destiny update to every client in the bubble.
-    void BubblecastDestinyUpdate(PyTuple** payload, const char* desc) const;
+    void BubblecastUpdate(PyTuple** payload, const char* desc) const;
     //send a destiny event to every client in the bubble.
-    void BubblecastDestinyEvent(PyTuple** payload, const char* desc) const;
+    void BubblecastEvent(PyTuple** payload, const char* desc) const;
     void BubblecastSendNotification(const char *notifyType, const char *idType, PyTuple **payload, bool seq=true);
     //send a destiny update to every client in the bubble EXCLUDING the given SpaceEntity 'pSE'
-    void BubblecastDestinyUpdateExclusive(PyTuple** payload, const char* desc, SpaceEntity* pSE) const;
+    void BubblecastUpdateExclusive(PyTuple** payload, const char* desc, SpaceEntity* pSE) const;
 
     bool InBubble(const Vector3d &pt, bool inWarp=false) const;
     bool IsOverlap(const Vector3d &pt) const;
@@ -173,6 +174,7 @@ public:
     void GetEntityVec(std::vector<SpaceEntity*> &into) const;
     SpaceEntity* GetRandomEntity();
 
+    // TODO:  can these use same SE* datamember?  mutually-exclusive?  (and gate/belt also)
     /* for towers/ship abandoning */
     bool HasTower()                                     { return (m_towerSE != nullptr); }
     TowerSE* GetTowerSE()                               { return m_towerSE; }
@@ -226,25 +228,25 @@ private:
     TowerSE* m_towerSE;
     SystemManager* m_system;
     ContainerSE* m_centerSE;
+    SpaceEntity* m_gateSE;
 
-    bool m_hasMarkers :1;
-    bool m_hasBubble :1;       // for warp disruption bubbles (placeholder for later)
-
-    // for spawn system     -allan 15July15
-    Timer m_spawnTimer;
-    bool m_spawned :1;
-
-    uint8 m_type;                                       //Bubble::Type
+    std::map<uint32, NPC*>              m_npcs;             //we do not own these.
+    std::map<uint32, Client*>           m_players;          // testing with bubble player list (in std::map)
+    std::map<uint32, DroneSE*>          m_drones;           //we do not own these.
+    std::map<uint32, SpaceEntity*>      m_markers;          // bubble marker cans.  we do own these.
+    std::map<uint32, SpaceEntity*>      m_entities;         // all entities in this bubble. we do not own these.
+    std::map<uint32, ActiveModule*>     m_activeModules;    // for sending gfx to new ships in bubble
+    std::map<uint32, SpaceEntity*>      m_dynamicEntities;  // non-static entities we do not own these.
 
     uint16 m_bubbleID;
 
-    std::map<uint32, NPC*>                              m_npcs;             //we do not own these.
-    std::map<uint32, Client*>                           m_players;          // testing with bubble player list (in std::map)
-    std::map<uint32, DroneSE*>                          m_drones;           //we do not own these.
-    std::map<uint32, SpaceEntity*>                     m_markers;          // bubble marker cans.  we do own these.
-    std::map<uint32, SpaceEntity*>                     m_entities;         //we do not own these.
-    std::map<uint32, ActiveModule*>                     m_activeModules;    // for sending gfx to new ships in bubble
-    std::map<uint32, SpaceEntity*>                     m_dynamicEntities;  //entities which may/may not move. we do not own these.
+    uint8 m_type;                       //Bubble::Type
+
+    // for spawn system     -allan 15July15
+    Timer m_spawnTimer;
+    bool m_spawned;
+
+    bool m_hasMarkers;
+    bool m_hasBubble;       // for warp disruption bubbles (placeholder for later)
 };
 
-#endif  // _EVE_SERVER_SYSTEM_BUBBLE_H_

@@ -240,7 +240,7 @@ bool MapData::GetSystemJumps(uint8 step, uint32 sysID, std::multimap<uint8, uint
     return !jumpMap.empty();
 }
 
-void MapData::GetMissionDestination(Agent* pAgent, MissionOffer& offer) {
+void MapData::GetMissionDestination(Agent* pAgent, Mission::Offer& offer) {
     uint8 destRange(pAgent->GetLevel());
     if (pAgent->GetTypeID() != Agents::Type::Tutorial)
         ++destRange;

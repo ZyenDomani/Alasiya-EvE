@@ -139,7 +139,7 @@ PyResult AgentMgrService::Handle_GetMyJournalDetails(PyCallArgs &call) {
     PyTuple *tuple = new PyTuple(2);
     //missions:
     PyList* missions = new PyList();
-    std::vector<MissionOffer> data;
+    std::vector<Mission::Offer> data;
     sMissionDataMgr.LoadMissionOffers(call.client->GetCharacterID(), data);
     for (auto &cur : data) {
         PyTuple* mData = new PyTuple(9);

@@ -83,7 +83,7 @@ public:
     inline Vector3d&    GetVelocity()                   { return myVelocity; }
     inline const Vector3d& GetDesiredHeading() const    { return desiredHeading; }
     inline Vector3d&    GetDesiredHeading()             { return desiredHeading; }
-    inline double       GetSpeed() const                { return myVelocity.Length(); }
+    inline double       GetCurSpeed() const             { return myVelocity.Length(); }
     inline float        GetSpeedFraction() const        { return activeSpeedFraction; }
     inline float        GetMaxSpeed() const             { return maxSpeed; }
     inline double       GetAgility() const              { return agility; }
@@ -131,7 +131,6 @@ public:
     inline void         SetStop(bool set=true)          { stop = set; }
     inline void         SetAutoPilot(bool set=true)     { autoPilot = set; }
     inline void         SetCloaked(bool set=true)       { cloaked = set; }
-    inline void         SetSpeed(float set=100.0f)      { maxSpeed = set; }
     inline void         SetBallMode(uint8 set=0)        { ballMode = set; }
     inline void         SetTicStamp(int32 set=0)        { ticStamp = set; }
     inline void         SetUndocking(bool set=true)     { undocking = set; }
@@ -148,6 +147,7 @@ public:
     // --- Core Updaters & Modifiers ---
     void                Clear();
     bool                ValidTarget();
+    void                UpdateSpeed(double newSpeed);
     void                EntityRemoved(SpaceEntity* pSE);
 
     void                WebbedMe();

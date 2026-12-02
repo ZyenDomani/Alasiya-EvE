@@ -36,7 +36,7 @@ public:
     PyTuple*            GetStationExtraInfo()           { PyIncRef(m_stationExtraInfo); return m_stationExtraInfo; }
     PyObject*           GetPseudoSecurities()           { PyIncRef(m_pseudoSecurities); return m_pseudoSecurities; }
 
-    void                GetMissionDestination(Agent* pAgent, MissionOffer& offer);
+    void                GetMissionDestination(Agent* pAgent, Mission::Offer& offer);
 
 
     void                GetMoons(uint32 systemID);   // incomplete

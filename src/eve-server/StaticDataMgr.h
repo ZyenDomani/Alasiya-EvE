@@ -11,9 +11,7 @@
   *
   */
 
-
-#ifndef _EVE_SERVER_STATIC_DATAMANAGER_H__
-#define _EVE_SERVER_STATIC_DATAMANAGER_H__
+#pragma once
 
 
 #include "eve-server.h"
@@ -263,7 +261,7 @@ private:
     // roid rats
     typedef std::vector<uint16>                         rt_typeIDs;
     typedef std::map<uint16, rt_typeIDs>                rt_groups;          // groupID/[typeIDs]
-    std::multimap<uint8, rt_groups>                     m_npcTypes;         // spawnClass/[ratGroupID/(ratTypeID)]
+    std::multimap<uint8, rt_groups>                     m_npcTypes;         // shipClass/[ratGroupID/(ratTypeID)]
     std::multimap<uint8, RatSpawnClass>                 m_npcClasses;       // spawnType/data
     std::multimap<uint32, RatFactionGroups>             m_npcGroups;        // factionID/data
     // deadspace
@@ -279,6 +277,7 @@ private:
     /* loot data */
     std::multimap<uint32, LootGroup>                    m_LootGroupMap;     // typeID/data
     std::multimap<uint32, LootType>                     m_LootTypeMap;      // typeID/data
+    std::unordered_map<uint32, uint8>                   m_LootGroupTier;    // (0 = Standard 0..4, 1 = Faction 7..9, 2 = Deadspace/Officer 10..14):
     std::unordered_map<uint32, LootProfile>             m_ClassToProfileMap;
     std::unordered_map<uint32, std::vector<LootPool>>   m_FactionToSalvageMap;
     std::unordered_map<uint32, LootProfile>             m_TypeToProfileMap;  // Fast O(1) typeID lookup
@@ -300,8 +299,6 @@ private:
     ( StaticDataMgr::get() )
 
 
-#endif  // _EVE_SERVER_STATIC_DATAMANAGER_H__
-
 /*   module (meta) types
  * metaGroupID  metaGroupName   description     iconID
  *      1       Tech I
@@ -320,3 +317,13 @@ private:
  *      14      Tech III
  *
  */
+
+/*
+• metaLevel 0: Standard Tech I (T1)
+• metaLevel 1–4: Named Tech I (Meta 1 through Meta 4) — standard rat drops
+• metaLevel 5: Tech II (T2) — player-manufactured only (invented from T2 BPCs; never dropped by rats)
+• metaLevel 6: Storyline — COSMOS / Storyline mission rewards only (never dropped by rats)
+• metaLevel 7–9: Navy / Pirate Faction (True Sansha, Dark Blood, Dread Guristas, Shadow Serpentis, Domination) — dropped by Faction Commanders and Officers
+• metaLevel 10–13: Deadspace — dropped by Deadspace Overseers
+• metaLevel 14: Officer — dropped by named Officers
+*/

@@ -261,7 +261,7 @@ bool DungeonMgr::Create(uint32 templateID, CosmicSignature& sig)
     }
 
     if ((sig.dungeonType < Dungeon::Type::Wormhole) // 1 - 5
-    or  (sig.ownerID == factionUnknown)) {
+    or  (sig.ownerID == Faction::Unknown)) {
         sig.sigName = dTemplate.dunName;
     } else {
         sig.sigName = sDataMgr.GetFactionName(sig.ownerID);
@@ -591,19 +591,19 @@ bool DungeonMgr::MakeDungeon(CosmicSignature& sig)
 
 int8 DungeonMgr::GetFaction(uint32 factionID) {
     switch (factionID) {
-        case factionAngel:          return 2;
-        case factionSanshas:        return 5;
-        case factionGuristas:       return 4;
-        case factionSerpentis:      return 1;
-        case factionBloodRaider:    return 3;
-        case factionUnknown:        return 6;
-        case 0:                     return 7;
+        case Faction::Angel:          return 2;
+        case Faction::Sanshas:        return 5;
+        case Faction::Guristas:       return 4;
+        case Faction::Serpentis:      return 1;
+        case Faction::BloodRaider:    return 3;
+        case Faction::Unknown:        return 6;
+        case Faction::None:           return 7;
         // these are incomplete.  set to default (region rat)
-        case factionAmarr:
-        case factionAmmatar:
-        case factionCaldari:
-        case factionGallente:
-        case factionMinmatar:
+        case Faction::Amarr:
+        case Faction::Ammatar:
+        case Faction::Caldari:
+        case Faction::Gallente:
+        case Faction::Minmatar:
         default:
             return GetFaction(sDataMgr.GetRegionRatFaction(m_system->GetRegionID()));
     }

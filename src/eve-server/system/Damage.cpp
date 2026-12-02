@@ -245,7 +245,7 @@ bool SpaceEntity::ApplyDamage(Damage &damage) {
         */
         total_damage += shield_damage;
         float new_charge = available_shield - shield_damage;
-        m_self->SetAttribute(AttrShieldCharge, new_charge);
+        m_self->SetAttribute(AttrShieldCharge, new_charge, !IsNPCSE());
 
         _log(DAMAGE__DEBUG, "%s(%u): Applying %.2f damage to shields. New charge: %.2f.",
              GetName(), GetID(), shield_damage, new_charge);
@@ -257,7 +257,7 @@ bool SpaceEntity::ApplyDamage(Damage &damage) {
         if (available_shield > 0.0f) {
             _log(DAMAGE__INFO, "%s(%u): Shield depleted with %.2f damage. %.2f damage remains.",
                  GetName(), GetID(), available_shield, damage.GetTotal());
-            m_self->SetAttribute(AttrShieldCharge, EvilZero);
+            m_self->SetAttribute(AttrShieldCharge, EvilZero, !IsNPCSE());
             // report shields failed to advanced entity
             ReportDamage(Dmg::Type::ShieldZero, damage.srcSE);
         }
@@ -278,14 +278,14 @@ bool SpaceEntity::ApplyDamage(Damage &damage) {
                     float hull_damage = m_self->GetAttribute(AttrDamage).get_float() + new_damage;
                     _log(DAMAGE__DEBUG, "%s(%u): Applying %.2f leakthru damage to structure. New structure damage: %.2f",
                          GetName(), GetID(), new_damage, hull_damage);
-                    m_self->SetAttribute(AttrDamage, hull_damage);
+                    m_self->SetAttribute(AttrDamage, hull_damage, !IsNPCSE());
                     // remove this leakthru damage from armor damage
                     armor_damage -= new_damage;
                 }
             }
             total_damage += armor_damage;
             float new_damage = m_self->GetAttribute(AttrArmorDamage).get_float() + armor_damage;
-            m_self->SetAttribute(AttrArmorDamage, new_damage);
+            m_self->SetAttribute(AttrArmorDamage, new_damage, !IsNPCSE());
             _log(DAMAGE__DEBUG, "%s(%u): Applying %.2f damage to armor. New armor damage: %.2f",
                  GetName(), GetID(), armor_damage, new_damage);
         } else {
@@ -295,7 +295,7 @@ bool SpaceEntity::ApplyDamage(Damage &damage) {
             if (available_armor > 0) {
                 _log(DAMAGE__INFO, "%s(%u): Armor depleted with %.2f damage. %.2f damage remains.",
                      GetName(), GetID(), available_armor, damage.GetTotal());
-                m_self->SetAttribute(AttrArmorDamage, m_self->GetAttribute(AttrArmorHP));
+                m_self->SetAttribute(AttrArmorDamage, m_self->GetAttribute(AttrArmorHP), !IsNPCSE());
                 // report armor failed to advanced entity
                 ReportDamage(Dmg::Type::ArmorZero, damage.srcSE);
             }
@@ -314,7 +314,7 @@ bool SpaceEntity::ApplyDamage(Damage &damage) {
             if (hull_damage < available_hull) {
                 total_damage += hull_damage;
                 float new_damage = m_self->GetAttribute(AttrDamage).get_float() + hull_damage;
-                m_self->SetAttribute(AttrDamage, new_damage);
+                m_self->SetAttribute(AttrDamage, new_damage, !IsNPCSE());
                 _log(DAMAGE__DEBUG, "%s(%u): Applying %.2f damage to structure. New structure damage: %.2f",
                      GetName(), GetID(), hull_damage, new_damage);
                 // module damage.  after armor is gone, make damage to random module.

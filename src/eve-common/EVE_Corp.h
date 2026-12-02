@@ -7,7 +7,7 @@
   * @date:          2 December 2017 (corp rewrite began)
   *
   */
-
+// TODO:  update namespaces here for structs
 
 #ifndef EVE_CORP_H
 #define EVE_CORP_H
@@ -257,31 +257,34 @@ namespace FacWar {
 }
 
 // factions list
-typedef enum {
-    factionNoFaction     = 0,
-    factionCaldari       = 500001,
-    factionMinmatar      = 500002,
-    factionAmarr         = 500003,
-    factionGallente      = 500004,
-    factionJove          = 500005,
-    factionCONCORD       = 500006,
-    factionAmmatar       = 500007,      // Amarr + Minmatar
-    factionKhanid        = 500008,
-    factionSyndicate     = 500009,
-    factionGuristas      = 500010,      // Caldari + Gallente
-    factionAngel         = 500011,      // Minmatar + Gallente (depends on skill order)
-    factionBloodRaider   = 500012,      // Minmatar + Amarr
-    factionInterBus      = 500013,
-    factionORE           = 500014,
-    factionThukker       = 500015,
-    factionSistersOfEVE  = 500016,
-    factionSociety       = 500017,      // SoCT
-    factionMordusLegion  = 500018,
-    factionSanshas       = 500019,      // Caldari + Amarr
-    factionSerpentis     = 500020,      // Minmatar + Gallente (depends on skill order)
-    factionUnknown       = 500021,      // this is rogue drone faction  (took me long enough...20Sep25)
-    factionSleeper       = 500022
-} FactionDef;
+struct Faction {
+    enum : uint32_t {
+        None          = 0,
+        Caldari       = 500001,
+        Minmatar      = 500002,
+        Amarr         = 500003,
+        Gallente      = 500004,
+        Jove          = 500005,
+        CONCORD       = 500006,
+        Ammatar       = 500007,      // Amarr + Minmatar
+        Khanid        = 500008,
+        Syndicate     = 500009,
+        Guristas      = 500010,      // Caldari + Gallente
+        Angel         = 500011,      // Minmatar + Gallente (depends on skill order)
+        BloodRaider   = 500012,      // Minmatar + Amarr
+        InterBus      = 500013,
+        ORE           = 500014,
+        Thukker       = 500015,
+        SistersOfEVE  = 500016,
+        Society       = 500017,      // SoCT
+        MordusLegion  = 500018,
+        Sanshas       = 500019,      // Caldari + Amarr
+        Serpentis     = 500020,      // Minmatar + Gallente (depends on skill order)
+        Unknown       = 500021,      // this is rogue drone   (took me long enough...20Sep25)
+        RogueDrone    = 500021,
+        Sleeper       = 500022
+    };
+};
 
 // npc corps list
 typedef enum {

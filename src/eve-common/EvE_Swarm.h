@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "../eve-server.h"
+#include "../eve-server/eve-server.h"
 
 class Client;
 
@@ -64,13 +64,11 @@ namespace Swarm {
         Node_Feral_Panic_Orbit
     };
 
-	namespace bCast {
-            enum {
-        	SystemWide,   // Whole solar system local channel
-        	GridBubble,   // Only players on the immediate active grid (BubbleCast)
-        	DirectTarget  // Forcible packet injection directly into a target player's cockpit UI
-            };
-        }
+    enum bCast {
+        SystemWide,   // Whole solar system local channel
+        GridBubble,   // Only players on the immediate active grid (BubbleCast)
+        DirectTarget  // Forcible packet injection directly into a target player's cockpit UI
+    };
 
 
     struct VulnerabilityProfile {

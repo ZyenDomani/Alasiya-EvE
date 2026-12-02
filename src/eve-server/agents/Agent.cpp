@@ -62,7 +62,7 @@ bool Agent::Load() {
     or (m_agentData.typeID == Agents::Type::GenericStoryLine))
         m_agentData.storyline = true;
 
-    if ((m_agentData.factionID == factionSistersOfEVE)
+    if ((m_agentData.factionID == Faction::SistersOfEVE)
     or  (m_agentData.corporationID == corpSoE))
         sLog.Warning("Agent::Load()", "Agent Created for SoE");
 
@@ -74,217 +74,217 @@ bool Agent::Load() {
     return true;
 }
 
-void Agent::MakeOffer(Character* pChar, MissionOffer& offer) {
+void Agent::MakeOffer(Character* pChar, Mission::Offer& offer) {
     // all missions default to courier
     uint8 misionType = Mission::Type::Courier;
-    uint16 connectionSkillType(EvESkill::None);
-    uint8 roll(MakeRandomUInt());
+    uint16 connectionSkillType = EvESkill::None;
+    uint8 roll = MakeRandomUInt();
 
 	// random determination here is based on uniform distribution
     switch (m_agentData.divisionID) {
             //  Kill   Courier Trade   Mining
         case Corp::Division::Accounting: {
             //    0%   88%     12%      0%
-			if (roll < 13)
-				misionType = Mission::Type::Trade;
+            if (roll < 13)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Administration: {
             //   47%   47%      6%      0%
-			if (roll < 6) {
-				misionType = Mission::Type::Trade;
-			} else if (roll < 54) {
-				misionType = Mission::Type::Encounter;
-			} else {
-				misionType = Mission::Type::Courier;
-			}
+            if (roll < 6) {
+                misionType = Mission::Type::Trade;
+            } else if (roll < 54) {
+                misionType = Mission::Type::Encounter;
+            } else {
+                misionType = Mission::Type::Courier;
+            }
         } break;
         case Corp::Division::Advisory: {
             //   14%   58%     14%     14%
-			if (roll < 15) {
-				misionType = Mission::Type::Encounter;
-			} else if (roll < 72) {
-				misionType = Mission::Type::Courier;
-			} else if (roll > 85) {
-				misionType = Mission::Type::Mining;
-			} else {
-				misionType = Mission::Type::Trade;
-			}
+            if (roll < 15) {
+                misionType = Mission::Type::Encounter;
+            } else if (roll < 72) {
+                misionType = Mission::Type::Courier;
+            } else if (roll > 85) {
+                misionType = Mission::Type::Mining;
+            } else {
+                misionType = Mission::Type::Trade;
+            }
         } break;
         case Corp::Division::Archives: {
             //    0%   92%      8%      0%
-			if (roll > 92)
-				misionType = Mission::Type::Trade;
+            if (roll > 92)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Astrosurveying: {
             //   13%   25%     13%     50%
             connectionSkillType = EvESkill::MiningConnections;
-			if (roll < 13) {
-				misionType = Mission::Type::Encounter;
-			} else if (roll < 39) {
-				misionType = Mission::Type::Courier;
-			} else if (roll > 51) {
-				misionType = Mission::Type::Mining;
-			} else {
-				misionType = Mission::Type::Trade;
-			}
+            if (roll < 13) {
+                misionType = Mission::Type::Encounter;
+            } else if (roll < 39) {
+                misionType = Mission::Type::Courier;
+            } else if (roll > 51) {
+                misionType = Mission::Type::Mining;
+            } else {
+                misionType = Mission::Type::Trade;
+            }
         } break;
         case Corp::Division::Command: {
             //   88%    6%      6%      0%
             connectionSkillType = EvESkill::DEDConnections;
-			if (roll < 89)
-				misionType = Mission::Type::Encounter;
-			if (roll > 93)
-				misionType = Mission::Type::Trade;
+            if (roll < 89)
+                misionType = Mission::Type::Encounter;
+            if (roll > 93)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Distribution: {
             //    5%   85%      5%      5%
             connectionSkillType = EvESkill::DistributionConnections;
-			if (roll < 6) {
-				misionType = Mission::Type::Encounter;
-			} else if (roll < 11) {
-				misionType = Mission::Type::Trade;
-			} else if (roll < 16) {
-				misionType = Mission::Type::Mining;
-			} else {
-				misionType = Mission::Type::Courier;
-			}
+            if (roll < 6) {
+                misionType = Mission::Type::Encounter;
+            } else if (roll < 11) {
+                misionType = Mission::Type::Trade;
+            } else if (roll < 16) {
+                misionType = Mission::Type::Mining;
+            } else {
+                misionType = Mission::Type::Courier;
+            }
         } break;
         case Corp::Division::Financial: {
             //   12%   70%     18%      0%
-			if (roll < 13)
-				misionType = Mission::Type::Encounter;
-			if (roll > 82)
-				misionType = Mission::Type::Trade;
+            if (roll < 13)
+                misionType = Mission::Type::Encounter;
+            if (roll > 82)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Intelligence: {
             //   74%   21%      5%      0%
             connectionSkillType = EvESkill::DEDConnections;
-			if (roll < 75)
-				misionType = Mission::Type::Encounter;
-			if (roll > 94)
-				misionType = Mission::Type::Trade;
+            if (roll < 75)
+                misionType = Mission::Type::Encounter;
+            if (roll > 94)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::InternalSecurity: {
             //  98%    2%      0%      0%
             connectionSkillType = EvESkill::SecurityConnections;
-			if (roll < 98)
-				misionType = Mission::Type::Encounter;
+            if (roll < 98)
+                misionType = Mission::Type::Encounter;
         } break;
         case Corp::Division::Legal: {
             //  67%   27%      6%      0%
             connectionSkillType = EvESkill::DEDConnections;
-			if (roll < 68)
-				misionType = Mission::Type::Encounter;
-			if (roll > 94)
-				misionType = Mission::Type::Trade;
+            if (roll < 68)
+                misionType = Mission::Type::Encounter;
+            if (roll > 94)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Manufacturing: {
             //   0%   48%      4%     48%
             connectionSkillType = EvESkill::MiningConnections;
-			if (roll < 6)
-				misionType = Mission::Type::Trade;
-			if (roll > 52)
-				misionType = Mission::Type::Mining;
+            if (roll < 6)
+                misionType = Mission::Type::Trade;
+            if (roll > 52)
+                misionType = Mission::Type::Mining;
         } break;
         case Corp::Division::Marketing: {
             //  17%   77%      6%      0%
             connectionSkillType = EvESkill::DistributionConnections;
-			if (roll < 18)
-				misionType = Mission::Type::Encounter;
-			if (roll > 93)
-				misionType = Mission::Type::Trade;
+            if (roll < 18)
+                misionType = Mission::Type::Encounter;
+            if (roll > 93)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Mining: {
             //   0%   10%      5%     85%
             connectionSkillType = EvESkill::MiningConnections;
-			if (roll < 85)
-				misionType = Mission::Type::Mining;
-			if (roll > 95)
-				misionType = Mission::Type::Trade;
+            if (roll < 85)
+                misionType = Mission::Type::Mining;
+            if (roll > 95)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Personnel: {
             //  28%   66%      6%      0%
-			if (roll < 29)
-				misionType = Mission::Type::Encounter;
-			if (roll > 93)
-				misionType = Mission::Type::Trade;
+            if (roll < 29)
+                misionType = Mission::Type::Encounter;
+            if (roll > 93)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Production: {
             //   0%   52%     13%     35%
             connectionSkillType = EvESkill::DistributionConnections;
-			if (roll > 65) {
-				misionType = Mission::Type::Mining;
-			} else if (roll > 52) {
-				misionType = Mission::Type::Trade;
-			} else {
-				misionType = Mission::Type::Courier;
-			}
+            if (roll > 65) {
+                misionType = Mission::Type::Mining;
+            } else if (roll > 52) {
+                misionType = Mission::Type::Trade;
+            } else {
+                misionType = Mission::Type::Courier;
+            }
         } break;
         case Corp::Division::PublicRelations: {
             //  28%   66%      6%      0%
-			if (roll < 29)
-				misionType = Mission::Type::Encounter;
-			if (roll > 93)
-				misionType = Mission::Type::Trade;
+            if (roll < 29)
+                misionType = Mission::Type::Encounter;
+            if (roll > 93)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::RnD: {
             //   0%   50%     50%      0%
-			if (IsEven(roll))
-				misionType = Mission::Type::Trade;
+            if (IsEven(roll))
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::Security: {
             //  94%    6%      0%      0%
             connectionSkillType = EvESkill::SecurityConnections;
-			if (roll < 94)
-				misionType = Mission::Type::Encounter;
+            if (roll < 94)
+                misionType = Mission::Type::Encounter;
         } break;
         case Corp::Division::Storage: {
             //   6%   71%      6%     17%
             connectionSkillType = EvESkill::DistributionConnections;
-			if (roll < 7) {
-				misionType = Mission::Type::Encounter;
-			} else if (roll < 78) {
-				misionType = Mission::Type::Trade;
-			} else if (roll > 82) {
-				misionType = Mission::Type::Mining;
-			} else {
-				misionType = Mission::Type::Courier;
-			}
+            if (roll < 7) {
+                misionType = Mission::Type::Encounter;
+            } else if (roll < 78) {
+                misionType = Mission::Type::Trade;
+            } else if (roll > 82) {
+                misionType = Mission::Type::Mining;
+            } else {
+                misionType = Mission::Type::Courier;
+            }
         } break;
         case Corp::Division::Surveillance: {
             //  84%   11%      5%      0%
             connectionSkillType = EvESkill::SecurityConnections;
-			if (roll < 47)
-				misionType = Mission::Type::Encounter;
-			if (roll > 92)
-				misionType = Mission::Type::Trade;
+            if (roll < 47)
+                misionType = Mission::Type::Encounter;
+            if (roll > 92)
+                misionType = Mission::Type::Trade;
         } break;
         case Corp::Division::DistributionNew: {
             //   5%   85%      5%      5%
             connectionSkillType = EvESkill::DistributionConnections;
-			if (roll < 7) {
-				misionType = Mission::Type::Encounter;
-			} else if (roll < 78) {
-				misionType = Mission::Type::Trade;
-			} else if (roll > 82) {
-				misionType = Mission::Type::Mining;
-			} else {
-				misionType = Mission::Type::Courier;
-			}
+            if (roll < 7) {
+                misionType = Mission::Type::Encounter;
+            } else if (roll < 78) {
+                misionType = Mission::Type::Trade;
+            } else if (roll > 82) {
+                misionType = Mission::Type::Mining;
+            } else {
+                misionType = Mission::Type::Courier;
+            }
         } break;
         case Corp::Division::MiningNew: {
             //   0%   10%      5%     85%
             connectionSkillType = EvESkill::MiningConnections;
-			if (roll < 11)
-				misionType = Mission::Type::Trade;
-			if (roll > 92)
-				misionType = Mission::Type::Mining;
+            if (roll < 11)
+                misionType = Mission::Type::Trade;
+            if (roll > 92)
+                misionType = Mission::Type::Mining;
         } break;
         case Corp::Division::SecurityNew: {
             //  94%    6%      0%      0%
             connectionSkillType = EvESkill::SecurityConnections;
-			if (roll < 95)
-				misionType = Mission::Type::Encounter;
+            if (roll < 95)
+                misionType = Mission::Type::Encounter;
         } break;
     }
     // if char has 15 completed missions of same level with same corp, make offer for important or storyline mission
@@ -349,7 +349,7 @@ void Agent::MakeOffer(Character* pChar, MissionOffer& offer) {
         return;
     }
 
-    offer.stateID            = Mission::State::Offered;
+    offer.stateID = Mission::State::Offered;
 
     // update mission data as needed....
     if ((offer.briefingID == 145156) or (offer.briefingID == 145157)) {
@@ -364,16 +364,16 @@ void Agent::MakeOffer(Character* pChar, MissionOffer& offer) {
     }
 
     // set reward isk based on agent standing, quality, level, system truSec, and char negotiation
-    uint32 isk(MakeRandomUInt(sConfig.mission.IskRewardLo, sConfig.mission.IskRewardHi));  //11000-16500
+    uint32 isk = MakeRandomUInt(sConfig.mission.IskRewardLo, sConfig.mission.IskRewardHi);  //11000-16500
     //float charStanding = sStandingMgr.GetRawStanding(m_agentID, pChar);
     float charStanding = sStandingMgr.GetEffectiveStanding(m_agentID, pChar);
     float quality = EvEMath::Agent::EffectiveQuality(m_agentData.quality, pChar->GetSkillLevel(EvESkill::Negotiation), charStanding);
 
     isk *= (1.0f + (quality / 100.0f));
-    isk *= pow(m_agentData.level, 2);
+    isk *= std::pow(m_agentData.level, 2);
 
     //  LP reward = (1.6288 - System security) × Base LP
-    float lp(1.6288f);
+    float lp = 1.6288f;
     SystemManager* pSysMgr = sEntityMgr.FindOrBootSystem(offer.destinationSystemID);
     // bonus based on destination system trusec
     if (pSysMgr != nullptr) {
@@ -393,7 +393,7 @@ void Agent::MakeOffer(Character* pChar, MissionOffer& offer) {
         case 5:  lp *= Agents::LpMult::Level5;  break;
     }
     lp *= (1.0f + (quality / 100.0f));
-    lp *= pow(m_agentData.level, 2);
+    lp *= std::pow(m_agentData.level, 2);
 
     //10% payout bonus per <division> connection skills
     lp *= (1.0f + (0.1f * pChar->GetSkillLevel(connectionSkillType)));
@@ -415,22 +415,21 @@ void Agent::MakeOffer(Character* pChar, MissionOffer& offer) {
 }
 
 bool Agent::HasMission(uint32 charID) {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(charID);
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(charID);
     if (itr != m_offers.end())
         return true;
     return false;
 }
 
 bool Agent::HasCurrentMission(uint32 charID) {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(charID);
-    if (itr != m_offers.end())
-        if (itr->second.stateID == Mission::State::Accepted)
-            return true;
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(charID);
+    if ((itr != m_offers.end()) and (itr->second.stateID == Mission::State::Accepted))
+        return true;
     return false;
 }
 
-bool Agent::HasMission(uint32 charID, MissionOffer& offer) {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(charID);
+bool Agent::HasMission(uint32 charID, Mission::Offer& offer) {
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(charID);
     if (itr != m_offers.end()) {
         offer = itr->second;
         return true;
@@ -438,9 +437,9 @@ bool Agent::HasMission(uint32 charID, MissionOffer& offer) {
     return false;
 }
 
-void Agent::GetOffer(uint32 charID, MissionOffer& offer)
+void Agent::GetOffer(uint32 charID, Mission::Offer& offer)
 {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(charID);
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(charID);
     if (itr != m_offers.end()) {
         offer = itr->second;
     } else {
@@ -448,8 +447,8 @@ void Agent::GetOffer(uint32 charID, MissionOffer& offer)
     }
 }
 
-void Agent::UpdateOffer(uint32 charID, MissionOffer& offer) {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(charID);
+void Agent::UpdateOffer(uint32 charID, Mission::Offer& offer) {
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(charID);
     if (itr != m_offers.end()) {
         itr->second = offer;
         MissionDB::UpdateMissionOffer(itr->second);
@@ -461,7 +460,7 @@ void Agent::UpdateOffer(uint32 charID, MissionOffer& offer) {
 
 // need to figure out how/where to save these in db and load with agent for persistence
 void Agent::DeclineOffer(Character* pChar) {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(pChar->itemID());
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(pChar->itemID());
     if (itr != m_offers.end()) {
         std::map<uint32, int64>::iterator itr2 = m_declineMap.find(pChar->itemID());
         if (itr2 != m_declineMap.end()) {
@@ -512,7 +511,7 @@ bool Agent::IsDeclineCooldown(Character* pChar, int64& timeLeft) {
 }
 
 void Agent::RemoveOffer(uint32 charID) {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(charID);
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(charID);
     if (itr != m_offers.end()) {
         m_offers.erase(itr);
     } else {
@@ -521,7 +520,7 @@ void Agent::RemoveOffer(uint32 charID) {
 }
 
 void Agent::DeleteOffer(uint32 charID) {
-    std::map<uint32, MissionOffer>::iterator itr = m_offers.find(charID);
+    std::map<uint32, Mission::Offer>::iterator itr = m_offers.find(charID);
     if (itr != m_offers.end()) {
         itr->second.stateID = Mission::State::Rejected;
         MissionDB::UpdateMissionOffer(itr->second);
@@ -857,7 +856,7 @@ bool Agent::CanUseAgent(Client* pClient) {
     return rsp;
 }
 
-void Agent::DistributeRewards(Character* pChar, MissionOffer& offer) {
+void Agent::DistributeRewards(Character* pChar, Mission::Offer& offer) {
     //TODO:  finish this for fleet and LP
     if (offer.rewardISK)
         AccountService::TransferFunds(m_agentID, pChar->itemID(), offer.rewardISK, "Mission Reward", Journal::EntryType::AgentMissionReward, m_agentID);

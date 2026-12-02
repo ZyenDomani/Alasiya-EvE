@@ -27,14 +27,14 @@
         Mid        //module effect
         Hi         //module effect
     */
-    
+
 // POD for effect data in mem objects
 struct Effect {
-    bool isOffensive;
-    bool isAssistance;
-    bool disallowAutoRepeat;
-    bool isWarpSafe;
-    uint8 effectState;
+    std::string effectName;
+    std::string guid;
+    float rangeChance;
+    float electronicChance;
+    float propulsionChance;
     uint16 effectID;
     uint16 preExpression;
     uint16 postExpression;
@@ -46,49 +46,49 @@ struct Effect {
     uint16 dischargeAttributeID;
     uint16 rangeAttributeID;
     uint16 falloffAttributeID;
-    float rangeChance;
-    float electronicChance;
-    float propulsionChance;
-    std::string effectName;
-    std::string guid;
+    uint8 effectState;
+    bool isOffensive;
+    bool isAssistance;
+    bool disallowAutoRepeat;
+    bool isWarpSafe;
 };
 
 struct Expression {
-    int8 operandID;
+    std::string expressionValue;
+    std::string description;
+    std::string expressionName;
     uint16 id;
     uint16 arg1;
     uint16 arg2;
     uint16 expressionTypeID;
     uint16 expressionGroupID;
     uint16 expressionAttributeID;
-    std::string expressionValue;
-    std::string description;
-    std::string expressionName;
+    int8 operandID;
 };
 
 struct Operand {
-    uint8 resultCategoryID;
-    uint16 arg1categoryID;
-    uint16 arg2categoryID;
     std::string operandKey;
     std::string format;
+    uint16 arg1categoryID;
+    uint16 arg2categoryID;
+    uint8 resultCategoryID;
 };
 
 struct TypeEffects {
-    bool isDefault;     // used to calculate capacitor stability in fit window using dischargeAttributeID
     uint16 effectID;
+    bool isDefault;     // used to calculate capacitor stability in fit window using dischargeAttributeID
 };
 
 struct fxData {
-    int8 math;          // math used on data
-    int8 fxSrc;        // effect source location
-    int8 targLoc;       // effect target location
-    uint8 action;        // effect *DOES* something (module action aside from modification)
+    InventoryItemRef srcRef;   // source item ref, if required
     uint16 targAttr;
     uint16 srcAttr;
     uint16 grpID;       // used to define items in env grouped by item groupID
     uint16 typeID;      // used to define items in env grouped by skill requirement
-    InventoryItemRef srcRef;   // source item ref, if required
+    int8 math;          // math used on data
+    int8 fxSrc;        // effect source location
+    int8 targLoc;       // effect target location
+    uint8 action;        // effect *DOES* something (module action aside from modification)
 };
 
 typedef std::map<uint16, Effect> effectMapType;

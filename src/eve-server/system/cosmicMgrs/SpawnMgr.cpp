@@ -207,9 +207,14 @@ void SpawnMgr::WarpOutSpawn(NPC* pNPC, SystemBubble* pBubble) {
             ++itr;
             continue;
         }
-        rNPC->GetAI()->DisableWarpOutTimer();
-        rNPC->WarpTo(pBubble, pBubble->GetCenter(), MakeRandomInt(10, 30) * 100);
-        ratsToMove.emplace(pBubble->GetID(), itr->second);
+        if (rNPC->WarpTo(pBubble, pBubble->GetCenter(), MakeRandomInt(10, 30) * 100)) {
+            rNPC->GetAI()->DisableWarpOutTimer();
+            ratsToMove.emplace(pBubble->GetID(), itr->second);
+        } else {
+            // do we delete npc or leave here?
+            SafeDelete(rNPC);
+        }
+
         ++itr;
     }
 
@@ -473,7 +478,7 @@ bool SpawnMgr::PrepSpawn(SystemBubble* pBubble, uint8 sClass/*Spawn::Class::None
     float secRating = m_system->GetSecurityRating();     // 1.0 to -0.9
     bool anomaly = false;
     // get faction for this region
-    uint32 factionID = factionUnknown;  // default to rogue drones.
+    uint32 factionID = Faction::Angel;  // default to angels
     if (sConfig.npc.RatFaction) {            // is RatFaction set in config?
         factionID = sConfig.npc.RatFaction;
     } else if (MakeRandomFloat() > 0.05f) {      // 5% chance for ANY spawn to be rogue drone.
@@ -490,7 +495,7 @@ bool SpawnMgr::PrepSpawn(SystemBubble* pBubble, uint8 sClass/*Spawn::Class::None
             //NOTE  random checks here are for TESTING only....all rates are high.  make config option later?
             float rand = MakeRandomFloat();
             if (rand < sConfig.npc.OfficerChance) { // officer spawn
-                if (factionID != factionUnknown) {  //but not for drones.  they dont have officers
+                if (factionID != Faction::Unknown) {  //but not for drones.  they dont have officers
                     sClass = Spawn::Class::Officer;
                 } else {
                     //make this the rare drone hauler spawn (which isnt written yet)
@@ -500,7 +505,7 @@ bool SpawnMgr::PrepSpawn(SystemBubble* pBubble, uint8 sClass/*Spawn::Class::None
             } else if (rand < sConfig.npc.CommanderChance) { // commander spawn
                 sClass = Spawn::Class::Commander;
             } else if (rand < sConfig.npc.HaulerChance) { // hauler spawn
-                if (factionID != factionUnknown) {
+                if (factionID != Faction::Unknown) {
                     sClass = Spawn::Class::Hauler;
                 } else {
                     //make this the rare drone hauler spawn (which isnt written yet and may not be...typeID out of range)
@@ -715,7 +720,7 @@ bool SpawnMgr::PrepSpawn(SystemBubble* pBubble, uint8 sClass/*Spawn::Class::None
         }
     }
 
-    if (factionID == factionUnknown) {
+    if (factionID == Faction::Unknown) {
         if ((bc > 0) or (bs > 0)) {
             if (sClass < Spawn::Class::BeltSpawn) {
                 toSpawn.typeID = GetRandTypeID(9);
@@ -789,6 +794,11 @@ void SpawnMgr::MakeSpawn(SystemBubble* pBubble, uint32 factionID, uint8 sClass, 
     Vector3d startPos = pBubble->GetCenter();
     Vector3d warpToPoint = startPos;
 
+    // TODO:  well, to finish, actually.  determine if any lco in bubble and set to NOT hit them on warp exit.
+    if (pBubble->IsGate()) {
+        SpaceEntity* pSE = pBubble->GetGate();
+    }
+
     std::string name = "BeltRat";
     if (anomaly) {
         name = GetSpawnClassName(sClass);
@@ -861,28 +871,6 @@ void SpawnMgr::MakeSpawn(SystemBubble* pBubble, uint32 factionID, uint8 sClass, 
                 continue;
             }
 
-            Spawn::Entry se = Spawn::Entry();
-            se.respawn = false;
-            se.itemID = iRef->itemID();
-            se.groupID = iRef->type().groupID();
-            se.total = cur.quantity;
-            se.number = ++x;
-            se.typeID = cur.typeID;
-            se.spawnID = m_spawnID;
-            se.corpID = corpID;
-            se.factionID = factionID;
-            se.spawnClass = sClass;
-            se.spawnGroup = GetSpawnGroup(sClass);
-            se.level = level;
-            if (sClass < Spawn::Class::BeltSpawn) {  // this spawn is for rat.
-                se.stamp = 0;   // this is for respawn time...do not set here.
-            } else {
-                se.stamp = sEntityMgr.GetStamp(); // set time of this spawn for ??
-            }
-            m_spawns.emplace(pBubble->GetID(), se);
-
-            m_system->AddNPC(pNPC);
-
             uint8 tacticalTier = Squad::Tier::Rookie;
             float systemSec = m_system->GetSecurityRating();
 
@@ -927,9 +915,34 @@ void SpawnMgr::MakeSpawn(SystemBubble* pBubble, uint32 factionID, uint8 sClass, 
 
                 //}
 
-                pNPC->WarpTo(pBubble, warpTo, (MakeRandomInt(-5, 10) * 1000));
+                if (!pNPC->WarpTo(pBubble, warpTo, (MakeRandomInt(-5, 10) * 100))) {
+                    SafeDelete(pNPC);
+                    continue;
+                }
+            } else {
+                m_system->AddNPC(pNPC);
             }
 
+            Spawn::Entry se = Spawn::Entry();
+            se.respawn = false;
+            se.itemID = iRef->itemID();
+            se.groupID = iRef->type().groupID();
+            se.total = cur.quantity;
+            se.number = ++x;
+            se.typeID = cur.typeID;
+            se.spawnID = m_spawnID;
+            se.corpID = corpID;
+            se.factionID = factionID;
+            se.spawnClass = sClass;
+            se.spawnGroup = GetSpawnGroup(sClass);
+            se.level = level;
+            if (sClass < Spawn::Class::BeltSpawn) {  // this spawn is for rat.
+                se.stamp = 0;   // this is for respawn time...do not set here.
+            } else {
+                se.stamp = sEntityMgr.GetStamp(); // set time of this spawn for ??
+            }
+
+            m_spawns.emplace(pBubble->GetID(), se);
             // increment live counter for this bubble
             ++(cItr->second);
             _log(SPAWN__TRACE, "MakeSpawn() adding %s as entry %u of %u. SpawnID: %u, Class: %s, Group: %s, Level: %u, Live: %u.", \
@@ -991,8 +1004,10 @@ void SpawnMgr::ReSpawn(SystemBubble* pBubble, Spawn::Entry& spawnEntry) {
         return;
     }
 
-    m_system->AddNPC(pNPC);
-    pNPC->WarpTo(pBubble, warpToPoint, (MakeRandomInt(-5, 10) * 1000));
+    if (!pNPC->WarpTo(pBubble, warpToPoint, (MakeRandomInt(-5, 10) * 1000))) {
+        SafeDelete(pNPC);
+        return;
+    }
 
     spawnEntry.stamp = 0;
     spawnEntry.respawn = false;
@@ -1073,7 +1088,7 @@ void SpawnMgr::NPCArrivedOnGrid(NPC* pNPC) {
         PyTuple* formationBcastPacket = pSquad->BuildClientFormationPacket();
 
         // 3. Broadcast it to all players currently residing in this bubble
-        pNPC->SysBubble()->BubblecastDestinyUpdate(&formationBcastPacket, "NPC Formation Assembly");
+        pNPC->SysBubble()->BubblecastUpdate(&formationBcastPacket, "NPC Formation Assembly");
         PySafeDecRef(formationBcastPacket);
 
         // 4. Wake up the AI: Command the squad members to begin their grouped combat orbits!

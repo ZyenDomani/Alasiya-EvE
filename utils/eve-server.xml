@@ -358,9 +358,10 @@ boolean can use either 0/1 OR true/false.
         <cacheDir>../server_cache/</cacheDir>
         <imageDir>../image_cache/</imageDir>
         <marketBotSettings>../etc/MarketBot.xml</marketBotSettings>
-        <StressHtmlPath>/srv/web/stresstest.html</StressHtmlPath>
-        <StressHtmlUrl>http://localhost/stresstest.html</StressHtmlUrl>
+        <StressHtmlPath>/srv/web/stressdata.html</StressHtmlPath>
+        <StressHtmlUrl>http://localhost/stressdata.html</StressHtmlUrl>
         <StaticHtmlPath>/srv/web/staticdata.html</StaticHtmlPath>
+        <MissionHtmlPath>/srv/web/missiondata.html</MissionHtmlPath>
     </files>
 
     <net>

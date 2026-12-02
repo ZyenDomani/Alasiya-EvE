@@ -48,6 +48,8 @@ void BallPark::Process(SpaceEntity* pSE, int32 tic) {
         mData->moveDelay = false;
         return;
     }
+    if (mData->skipTic)
+        return;
 
     const double profileStartTime = (sConfig.debug.UseProfiling ? GetProfileTime() : 0.0);
     using namespace Ball::Mode;
@@ -61,6 +63,9 @@ void BallPark::Process(SpaceEntity* pSE, int32 tic) {
             mData->myVelocity.y *= 0.8691588785046729;
         } break;
         case GOTO: {
+            if (mData->IsUndocking())
+                break;
+
             // there's not necessarily a target here...just a direction to point in space.
             if (mData->alignTo and IsAligned(mData)) {
                 if (is_log_enabled(DESTINY__MOVE_TRACE)) {
@@ -70,9 +75,6 @@ void BallPark::Process(SpaceEntity* pSE, int32 tic) {
                 Stop(mData);
                 break;
             }
-
-            if (mData->IsUndocking())
-                break;
 
             GotoVelocity(mData); // Includes exponential homing zone
         } break;
@@ -530,7 +532,7 @@ void BallPark::InitWarp(MoveData* mData) {
 
     //clear targets
     pSE->TargetMgr()->ClearAllTargets();
-    //pSE->TargetMgr()->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::WarpingOut);
+    //pSE->TargetMgr()->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::WarpingOut);
 
     mData->targetSE = nullptr;
 
@@ -574,7 +576,10 @@ void BallPark::WarpAccel(MoveData* mData, double sec_into_warp) {
 
     mData->targetDistance = static_cast<int64>(std::max(0.0, remaining));
     mData->myVelocity = mData->desiredHeading * static_cast<double>(currentShipSpeed);
-    mData->mySE->SetPosition(mData->targetPoint - (mData->desiredHeading * remaining));
+    Vector3d& pos = mData->mySE->GetPositionRef();
+    pos.x = (mData->targetPoint.x - (mData->desiredHeading.x * remaining));
+    pos.y = (mData->targetPoint.y - (mData->desiredHeading.y * remaining));
+    pos.z = (mData->targetPoint.z - (mData->desiredHeading.z * remaining));
 
     WarpUpdate(mData, currentShipSpeed, sec_into_warp, WarpState::Phase::Accel);
 
@@ -606,7 +611,10 @@ void BallPark::WarpCruise(MoveData* mData, double sec_into_warp) {
 
     mData->targetDistance = static_cast<int64>(std::max(0.0, remaining));
     mData->myVelocity = mData->desiredHeading * S;
-    mData->mySE->SetPosition(mData->targetPoint - (mData->desiredHeading * remaining));
+    Vector3d& pos = mData->mySE->GetPositionRef();
+    pos.x = (mData->targetPoint.x - (mData->desiredHeading.x * remaining));
+    pos.y = (mData->targetPoint.y - (mData->desiredHeading.y * remaining));
+    pos.z = (mData->targetPoint.z - (mData->desiredHeading.z * remaining));
 
     WarpUpdate(mData, S, sec_into_warp, WarpState::Phase::Cruise);
 }
@@ -623,7 +631,10 @@ void BallPark::WarpDecel(MoveData* mData, double sec_into_warp) {
 
     mData->targetDistance = static_cast<int64>(std::max(0.0, remaining));
     mData->myVelocity = mData->desiredHeading * currentShipSpeed;
-    mData->mySE->SetPosition(mData->targetPoint - (mData->desiredHeading * remaining));
+    Vector3d& pos = mData->mySE->GetPositionRef();
+    pos.x = (mData->targetPoint.x - (mData->desiredHeading.x * remaining));
+    pos.y = (mData->targetPoint.y - (mData->desiredHeading.y * remaining));
+    pos.z = (mData->targetPoint.z - (mData->desiredHeading.z * remaining));
 
     if (mData->mySE->SysBubble() == nullptr) {
         if (mData->warpState.targBubble->InBubble(mData->mySE->GetPosition(), true)) {   // check modified bubble center here
@@ -648,15 +659,15 @@ void BallPark::WarpUpdate(MoveData* mData, int64 currentShipSpeed, double sec_in
     if (is_log_enabled(DESTINY__WARP_TRACE)) {
         switch (phase) {
             case WarpState::Phase::Accel: {
-                _log(DESTINY__WARP_TRACE, "BallPark::WarpAccel(): %s(%u) - Warp Accelerating(%us): velocity %lli m/s.   %lli m remaining.", \
+                _log(DESTINY__WARP_TRACE, "BallPark::WarpAccel(): %s(%u) - Warp Accelerating(%0.1fs): velocity %lli m/s.   %lli m remaining.", \
                         mData->mySE->GetName(), mData->mySE->GetID(), sec_into_warp, currentShipSpeed, mData->targetDistance);
             } break;
             case WarpState::Phase::Cruise: {
-                _log(DESTINY__WARP_TRACE, "BallPark::WarpCruise(): %s(%u) - Warp Cruising(%us): velocity %lli m/s.  %lli m remaining.", \
+                _log(DESTINY__WARP_TRACE, "BallPark::WarpCruise(): %s(%u) - Warp Cruising(%0.1fs): velocity %lli m/s.  %lli m remaining.", \
                         mData->mySE->GetName(), mData->mySE->GetID(), sec_into_warp, currentShipSpeed, mData->targetDistance);
             } break;
             case WarpState::Phase::Decel: {
-                _log(DESTINY__WARP_TRACE, "BallPark::WarpDecel(): %s(%u) - Warp Decelerating(%us): velocity %0.2f,%0.2f,%0.2f, speed %lli m/s.  %lli m remaining.", \
+                _log(DESTINY__WARP_TRACE, "BallPark::WarpDecel(): %s(%u) - Warp Decelerating(%0.1fs): velocity %0.2f,%0.2f,%0.2f, speed %lli m/s.  %lli m remaining.", \
                         mData->mySE->GetName(), mData->mySE->GetID(), sec_into_warp, mData->myVelocity.x, mData->myVelocity.y, mData->myVelocity.z, \
                         currentShipSpeed, mData->targetDistance);
             } break;
@@ -685,6 +696,7 @@ void BallPark::WarpStop(MoveData* mData, int64 currentShipSpeed) {
     mData->warpState.Reset();
 
     // is this needed?  yes, for proper sub-warp movement tracking
+    mData->desiredVelocity = NULL_ORIGIN;
     mData->targetPoint += (mData->desiredHeading * 5000.0);
     mData->ballMode = Ball::Mode::STOP;
     mData->ticStamp = mData->mySE->SystemMgr()->GetTicCount();
@@ -700,7 +712,7 @@ void BallPark::WarpStop(MoveData* mData, int64 currentShipSpeed) {
         mData->mySE->GetNPCSE()->GetAI()->WarpOutComplete();
 
     // reset bump checks
-    if (sConfig.cosmic.BumpEnabled) {
+    if (sConfig.cosmic.BumpEnabled and mData->mySE->IsShipSE()) {
         SetBallMassive sbmassive;
         sbmassive.entityID = mData->mySE->GetID();
             sbmassive.is_massive = 1;
@@ -718,20 +730,20 @@ void BallPark::BeginMovement(MoveData* mData) {
     and (pSE->HasPilot() or pSE->SysBubble()->HasPlayers())) {
         // error fix for setting ship movement variables before ship is in bubble (cannot BubbleCast)
         std::vector<PyTuple*> updates;
-        SetBallAgility sbagility;
-            sbagility.entityID =  pSE->GetID();
-            sbagility.agility = pSE->GetSelf()->GetAttribute(AttrInertiaMod).get_double();
-        updates.push_back(sbagility.Encode());
+        SetBallAgility sba;
+            sba.entityID =  pSE->GetID();
+            sba.agility = pSE->GetSelf()->GetAttribute(AttrInertiaMod).get_double();
+        updates.push_back(sba.Encode());
         if (sConfig.cosmic.BumpEnabled) {
-            SetBallMassive sbmassive;
-                sbmassive.entityID = pSE->GetID();
-                sbmassive.is_massive = 1;
-            updates.push_back(sbmassive.Encode());
+            SetBallMassive sbmsv;
+                sbmsv.entityID = pSE->GetID();
+                sbmsv.is_massive = 1;
+            updates.push_back(sbmsv.Encode());
         }
-        SetBallMass sbmass;
-            sbmass.entityID = pSE->GetID();
-            sbmass.mass = pSE->GetSelf()->mass();
-        updates.push_back(sbmass.Encode());
+        SetBallMass sbm;
+            sbm.entityID = pSE->GetID();
+            sbm.mass = pSE->GetSelf()->mass();
+        updates.push_back(sbm.Encode());
         pSE->SystemMgr()->SendDestinyUpdates(pSE, updates); //consumed
         mData->sentUpdates = true;
     }
@@ -790,12 +802,12 @@ void BallPark::GotoDirection(MoveData* mData) {
     mData->ballMode = Ball::Mode::GOTO;
     BeginMovement(mData);
 
-    CmdGotoDirection du;
-        du.entityID = mData->mySE->GetID();
-        du.x = mData->desiredHeading.x;
-        du.y = mData->desiredHeading.y;
-        du.z = mData->desiredHeading.z;
-    PyTuple* up = du.Encode();
+    CmdGotoDirection gtd;
+        gtd.entityID = mData->mySE->GetID();
+        gtd.x = mData->desiredHeading.x;
+        gtd.y = mData->desiredHeading.y;
+        gtd.z = mData->desiredHeading.z;
+    PyTuple* up = gtd.Encode();
     mData->mySE->SystemMgr()->SendSingleUpdate(mData->mySE, &up);
     PyDecRef(up);
 }
@@ -804,12 +816,12 @@ void BallPark::GotoPoint(MoveData* mData) {
     mData->ballMode = Ball::Mode::GOTO;
     BeginMovement(mData);
 
-    CmdGotoPoint du;
-        du.entityID = mData->mySE->GetID();
-        du.x = mData->targetPoint.x;
-        du.y = mData->targetPoint.y;
-        du.z = mData->targetPoint.z;
-    PyTuple* up = du.Encode();
+    CmdGotoPoint gtp;
+        gtp.entityID = mData->mySE->GetID();
+        gtp.x = mData->targetPoint.x;
+        gtp.y = mData->targetPoint.y;
+        gtp.z = mData->targetPoint.z;
+    PyTuple* up = gtp.Encode();
     mData->mySE->SystemMgr()->SendSingleUpdate(mData->mySE, &up);
     PyDecRef(up);
 }
@@ -820,11 +832,11 @@ void BallPark::FollowBall(MoveData* mData) {
     mData->ballMode = Ball::Mode::FOLLOW;
     BeginMovement(mData);
 
-    CmdFollowBall du;
-        du.entityID = mData->mySE->GetID();
-        du.targetID = mData->targetSE->GetID();
-        du.range = mData->desiredDistance;
-    PyTuple *up = du.Encode();
+    CmdFollowBall fb;
+        fb.entityID = mData->mySE->GetID();
+        fb.targetID = mData->targetSE->GetID();
+        fb.range = mData->desiredDistance;
+    PyTuple *up = fb.Encode();
     mData->mySE->SystemMgr()->SendSingleUpdate(mData->mySE, &up);
     PyDecRef(up);
 }
@@ -838,11 +850,11 @@ void BallPark::OrbitBall(MoveData* mData) {
     mData->ballMode = Ball::Mode::ORBIT;
     BeginMovement(mData);
 
-    CmdOrbit du;
-        du.entityID = mData->mySE->GetID();
-        du.orbitEntityID = mData->targetSE->GetID();
-        du.distance = mData->desiredDistance;
-    PyTuple *up = du.Encode();
+    CmdOrbitBall ob;
+        ob.entityID = mData->mySE->GetID();
+        ob.orbitEntityID = mData->targetSE->GetID();
+        ob.distance = mData->desiredDistance;
+    PyTuple *up = ob.Encode();
     mData->mySE->SystemMgr()->SendSingleUpdate(mData->mySE, &up);
     PyDecRef(up);
 }
@@ -867,10 +879,10 @@ void BallPark::WarpTo(MoveData* mData, bool autoPilot) {
     // if we do this before align, ships will 'pass thru' obstacles
     if (mySE->HasPilot()) {
         mData->massive = false;
-        SetBallMassive sbmassive;
-            sbmassive.entityID = mySE->GetID();
-            sbmassive.is_massive = 0;       // disable client-side bump checks
-        PyTuple *up = sbmassive.Encode();
+        SetBallMassive sbmsv;
+            sbmsv.entityID = mySE->GetID();
+            sbmsv.is_massive = 0;       // disable client-side bump checks
+        PyTuple *up = sbmsv.Encode();
         mySE->SystemMgr()->SendSingleUpdate(mySE, &up, true);
         PyDecRef(up);
     }
@@ -939,10 +951,12 @@ void BallPark::ApplyVortexGravityTug(ShipSE* pShipSE, const Vector3d& vortexCent
 }
 
 /* Ship Calls */
-// move this to system
+// move this to system?
 void BallPark::SetSpeedFraction(MoveData* mData, float fraction) {
-    SpaceEntity* pSE = mData->mySE;
+    if (mData->userSpeedFraction == fraction)
+        return;
 
+    SpaceEntity* pSE = mData->mySE;
     if (is_log_enabled(DESTINY__MOVE_TRACE))
         _log(DESTINY__MOVE_TRACE, "BallPark::SetSpeedFraction() - %s(%u): from %0.2f to %0.2f.", \
                 pSE->GetName(), pSE->GetID(), mData->userSpeedFraction, fraction);
@@ -951,21 +965,12 @@ void BallPark::SetSpeedFraction(MoveData* mData, float fraction) {
 
     if (pSE->HasPilot() or pSE->SysBubble()->HasPlayers()) {
         std::vector<PyTuple*> updates;
-        CmdSetSpeedFraction du;
-            du.entityID = pSE->GetID();
-            du.fraction = fraction;
-        updates.push_back(du.Encode());
-
-        if (pSE->IsNPCSE() or pSE->IsMissileSE() or pSE->IsContainerSE() or pSE->IsWreckSE()) {
-            SetBallSpeed ms;
-                ms.entityID = pSE->GetID();
-                ms.speed = mData->maxSpeed;
-            updates.push_back(ms.Encode());
-            mData->sentUpdates = true;
-        }
-
-        if (!updates.empty())
-            pSE->SystemMgr()->SendDestinyUpdates(pSE, updates);
+        CmdSetSpeedFraction ssf;
+            ssf.entityID = pSE->GetID();
+            ssf.fraction = fraction;
+        PyTuple *up = ssf.Encode();
+        pSE->SystemMgr()->SendSingleUpdate(pSE, &up);
+        PyDecRef(up);
     }
 }
 
@@ -1007,9 +1012,9 @@ void BallPark::Stop(MoveData* mData) {
 
     if (mData->ballMode != Ball::Mode::STOP) {
         mData->ballMode = Ball::Mode::STOP;
-        CmdStop du;
-            du.entityID = mySE->GetID();
-        PyTuple *up = du.Encode();
+        CmdStop stop;
+            stop.entityID = mySE->GetID();
+        PyTuple *up = stop.Encode();
         mySE->SystemMgr()->SendSingleUpdate(mySE, &up);
         PyDecRef(up);
     }
@@ -1030,15 +1035,14 @@ void BallPark::Halt(MoveData* mData, bool commanded/*false*/) {
 
     if (commanded) {
         // immediate halt via command.  send packet to stop ship.
-        CmdStop du;
-            du.entityID = mySE->GetID();
-        PyTuple *up = du.Encode();
+        CmdStop stop;
+            stop.entityID = mySE->GetID();
+        PyTuple *up = stop.Encode();
         mySE->SystemMgr()->SendSingleUpdate(mySE, &up);
     }
 
     //  reset ALL movement variables and states.
     mData->Clear();
-    mData->ballMode = Ball::Mode::RIGID;
 }
 
 // there may be more here im missing.  we can also target SEs for dock, jump, etc
@@ -1083,12 +1087,10 @@ void BallPark::ProcessBubbleBumps(SystemBubble* bubble) {
     bubble->GetEntities(objMap);
     for (auto const& pair : objMap) {
         SpaceEntity* pSE = pair.second;
-
         const Vector3d& pos = pSE->GetPosition();
         double rad = pSE->GetRadius();
         if (rad > maxRadius)
             maxRadius = rad;
-
         proxies.push_back({ pSE, pos.x, pos.y, pos.z, rad });
     }
 

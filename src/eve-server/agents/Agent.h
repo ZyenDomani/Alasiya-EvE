@@ -47,12 +47,12 @@ public:
     std::string GetName()                               { return m_agentData.name; }
 
     bool HasMission(uint32 charID);
-    bool HasMission(uint32 charID, MissionOffer& offer);
+    bool HasMission(uint32 charID, Mission::Offer& offer);
     bool HasCurrentMission(uint32 charID);
 
-    void MakeOffer(Character* pChar, MissionOffer& offer );
-    void GetOffer(uint32 charID, MissionOffer& offer);
-    void UpdateOffer(uint32 charID, MissionOffer& offer);
+    void MakeOffer( Character* pChar, Mission::Offer& offer );
+    void GetOffer(uint32 charID, Mission::Offer& offer);
+    void UpdateOffer(uint32 charID, Mission::Offer& offer);
     void DeleteOffer(uint32 charID);    // completely deletes offer from agent data, missionMgr data, and db
     void RemoveOffer(uint32 charID);    // removes offer from agent data
     void DeclineOffer(Character* pChar);    // makes note and removes offer from agent data
@@ -62,7 +62,7 @@ public:
     bool CanUseAgent(Client* pClient);
 
     // divys out isk and lp rewards among mission acceptor and fleet members, if any
-    void DistributeRewards(Character* pChar, MissionOffer& offer);
+    void DistributeRewards(Character* pChar, Mission::Offer& offer);
 
     // all numbered agent responses here.  rspID found in EVE_Agent.h Agents::Response::xxx
     uint32 GetResponse(Character* pChar, uint8 rspID);
@@ -77,7 +77,7 @@ public:
 
 protected:
     std::map<uint16, uint8>             m_skills;       // skillID/level
-    std::map<uint32, MissionOffer>      m_offers;       // charID/data      -- shouldnt this be in mission data??
+    std::map<uint32, Mission::Offer>      m_offers;       // charID/data      -- shouldnt this be in mission data??
     std::map<uint16, AgentActions>      m_actions;      // buttonID/data
 
 private:

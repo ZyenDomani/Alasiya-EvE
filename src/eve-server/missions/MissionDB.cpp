@@ -45,7 +45,7 @@ void MissionDB::LoadEncounterData(DBQueryResult& res) {
         codelog(DATABASE__ERROR, "Error in LoadMissionData query: %s", res.error.c_str());
 }
 
-void MissionDB::CreateOfferID(MissionOffer& data) {
+void MissionDB::CreateOfferID(Mission::Offer& data) {
     DBerror err;
     if (!sDatabase.RunQueryLID(err, data.offerID,
         "INSERT INTO agtOffers(acceptFee, agentID, characterID, courierAmount, courierTypeID, courierVolume, dateAccepted, dateIssued, destinationID,"
@@ -70,13 +70,13 @@ void MissionDB::CreateOfferID(MissionOffer& data) {
     }
 }
 
-void MissionDB::DeleteOffer(MissionOffer& data) {
+void MissionDB::DeleteOffer(Mission::Offer& data) {
     DBerror err;
     sDatabase.RunQuery(err, "DELETE FROM agtOffers WHERE offerID = %u", data.offerID);
 }
 
 
-void MissionDB::UpdateMissionOffer(MissionOffer& data) {
+void MissionDB::UpdateMissionOffer(Mission::Offer& data) {
     DBerror err;
     if (!sDatabase.RunQuery(err, "UPDATE agtOffers SET stateID = %u, dateAccepted = %lli, dateCompleted = %lli, expiryTime = %lli WHERE offerID = %u",
         data.stateID, data.dateAccepted, data.dateCompleted, data.expiryTime, data.offerID))

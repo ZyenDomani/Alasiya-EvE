@@ -163,7 +163,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
             //  initial greetings - offered mission...these need more data to properly implement
 
             //  if char has current mission with this agent, add this one.
-            MissionOffer offer = MissionOffer();
+            Mission::Offer offer = Mission::Offer();
             if (m_agent->HasMission(pChar->itemID(), offer)) {
                 if (call.client->IsMissionComplete(offer))  {
                     agentSays->SetItem(0, new PyInt(m_agent->GetResponse(pChar, Agents::Response::Greeting)));
@@ -257,7 +257,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
                 agentSays->SetItem(0, new PyInt(m_agent->GetResponse(pChar, Agents::Response::NoWork)));
                 agentSays->SetItem(1, PyStatic.NewNone());
             } else {
-                MissionOffer offer = MissionOffer();
+                Mission::Offer offer = Mission::Offer();
                 m_agent->MakeOffer(pChar, offer);
                 m_agent->SendMissionUpdate(call.client, "offered");
                 /*  agentSays is a tuple of msgData and contentID
@@ -286,7 +286,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
         } break;
         case ViewMission: { //1
             m_showObjectives = true;
-            MissionOffer offer = MissionOffer();
+            Mission::Offer offer = Mission::Offer();
             m_agent->GetOffer(pChar->itemID(), offer);
             agentSays->SetItem(0, new PyInt(offer.briefingID));
             agentSays->SetItem(1, new PyInt(offer.characterID));
@@ -318,7 +318,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
         } break;
         case Accept:            //3
         case AcceptRemotely: {  //5
-            MissionOffer offer = MissionOffer();
+            Mission::Offer offer = Mission::Offer();
             m_agent->GetOffer(pChar->itemID(), offer);
             offer.stateID = Mission::State::Accepted;
             offer.dateAccepted = GetFileTimeNow();
@@ -367,7 +367,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
         case Complete:              //6
         case CompleteRemotely: {    //7
             //  need to verify all requirements have been met.
-            MissionOffer offer = MissionOffer();
+            Mission::Offer offer = Mission::Offer();
             m_agent->GetOffer(pChar->itemID(), offer);
             if (pChar->locationID() == offer.destinationID) {
                 offer.stateID = Mission::State::Completed;
@@ -401,7 +401,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
         } break;
         case Defer: {   //10
             // extend expiry time and close
-            MissionOffer offer = MissionOffer();
+            Mission::Offer offer = Mission::Offer();
             if (m_agent->HasMission(pChar->itemID(), offer)) {
                 offer.stateID = Mission::State::Allocated; //Defered
                 offer.expiryTime += EvE::Time::Day;
@@ -414,7 +414,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
         } break;
         case Decline: { //9
             missionDeclined = true;
-            MissionOffer offer = MissionOffer();
+            Mission::Offer offer = Mission::Offer();
             m_agent->GetOffer(pChar->itemID(), offer);
             int64 timeleft = 0;  // must send, but not used in this instance
             if (m_agent->IsDeclineCooldown(pChar, timeleft))
@@ -429,7 +429,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
         } break;
         case Quit: {    //11
             missionQuit = true;
-            MissionOffer offer = MissionOffer();
+            Mission::Offer offer = Mission::Offer();
             m_agent->GetOffer(pChar->itemID(), offer);
             if (offer.courierTypeID) {
                 // remove item from player possession
@@ -573,7 +573,7 @@ PyResult AgentBound::Handle_DoAction(PyCallArgs &call) {
 }
 
 PyResult AgentBound::Handle_GetMissionBriefingInfo(PyCallArgs &call) {
-    MissionOffer offer = MissionOffer();
+    Mission::Offer offer = Mission::Offer();
     if (!m_agent->HasMission(call.client->GetCharacterID(), offer))
         return PyStatic.NewNone();
 
@@ -659,7 +659,7 @@ PyResult AgentBound::Handle_GetMissionKeywords(PyCallArgs &call) {
     if (contentID == 0)
         return PyStatic.NewNone();
     */
-    MissionOffer offer = MissionOffer();
+    Mission::Offer offer = Mission::Offer();
     if (!m_agent->HasMission(call.client->GetCharacterID(), offer))
         return PyStatic.NewNone();
 
@@ -705,7 +705,7 @@ PyResult AgentBound::Handle_GetMissionObjectiveInfo(PyCallArgs &call) {
     if (call.tuple->empty() and !m_showObjectives)
         return PyStatic.NewNone();
 
-    MissionOffer offer = MissionOffer();
+    Mission::Offer offer = Mission::Offer();
     if (m_agent->HasMission(call.client->GetCharacterID(), offer))
         return GetMissionObjectiveInfo(call.client, offer);
 
@@ -725,7 +725,7 @@ PyResult AgentBound::Handle_GetMyJournalDetails(PyCallArgs &call) {
     PyTuple *tuple = new PyTuple(2);
     //missions:
     PyList* missions = new PyList();
-    MissionOffer offer = MissionOffer();
+    Mission::Offer offer = Mission::Offer();
     if (m_agent->HasMission(call.client->GetCharacterID(), offer)) {
         if (offer.stateID < Mission::State::Completed) {
             PyTuple* mData = new PyTuple(9);
@@ -758,7 +758,7 @@ PyResult AgentBound::Handle_GetMissionJournalInfo(PyCallArgs &call) {
     _log(AGENT__DUMP,  "AgentBound::Handle_GetMissionJournalInfo() - size= %zu", call.tuple->size() );
     call.Dump(AGENT__DUMP);
 
-    MissionOffer offer = MissionOffer();
+    Mission::Offer offer = Mission::Offer();
     if (!m_agent->HasMission(call.client->GetCharacterID(), offer))
         return PyStatic.NewNone();
 
@@ -792,7 +792,7 @@ PyResult AgentBound::Handle_GetMissionJournalInfo(PyCallArgs &call) {
     return journalInfo;
 }
 
-PyDict* AgentBound::GetMissionObjectiveInfo(Client* pClient, MissionOffer& offer)
+PyDict* AgentBound::GetMissionObjectiveInfo(Client* pClient, Mission::Offer& offer)
 {
     PyDict* objectiveData = new PyDict();
     objectiveData->SetItemString("missionTitleID", new PyInt(offer.missionID));
@@ -954,7 +954,7 @@ PyDict* AgentBound::GetMissionObjectiveInfo(Client* pClient, MissionOffer& offer
     return objectiveData;
 }
 
-PyTuple* AgentBound::GetMissionObjectives(Client* pClient, MissionOffer& offer)
+PyTuple* AgentBound::GetMissionObjectives(Client* pClient, Mission::Offer& offer)
 {
     // set mission objectiveData based on mission type.
     PyDict* dropoffLocation = new PyDict();

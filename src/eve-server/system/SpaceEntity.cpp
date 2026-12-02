@@ -130,7 +130,7 @@ void SpaceEntity::Killed(Damage& fatal_blow) {
 
 void SpaceEntity::Delete() {
     if (m_targMgr != nullptr)
-        m_targMgr->Destroyed(); //OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::Deleted);
+        m_targMgr->Destroyed(); //OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::Deleted);
     if (m_system != nullptr)
         m_system->RemoveEntity(this);
     if (!IsContainerSE())
@@ -177,7 +177,7 @@ void SpaceEntity::MakeSlimItemChange() {
     updates->SetItem(0, new PyString("OnSlimItemChange"));
     updates->SetItem(1, shipData);
     //consumes updates
-    m_bubble->BubblecastDestinyUpdate(&updates, "SlimItem Update" );
+    m_bubble->BubblecastUpdate(&updates, "SlimItem Update" );
 }
 
 void SpaceEntity::DropLoot(WreckContainerRef wreckRef, uint32 groupID, uint32 ownerID) {
@@ -359,7 +359,7 @@ bool StargateSE::LoadExtras() {
     if (m_bubble == nullptr)
         sBubbleMgr.Add(this);
 
-    m_bubble->SetGate(true);
+    m_bubble->SetGate(this);
     _log(BUBBLE__DEBUG, "StargateSE::LoadExtras() - IsGate set to true for bubble %u.", m_bubble->GetID() );
     m_jumps = SystemDB::ListJumps(m_self->itemID());
     if (m_jumps != nullptr)
@@ -622,7 +622,7 @@ ObjectSpaceEntity::~ObjectSpaceEntity()
         if (!sConsole.IsShutdown()) {
             m_targMgr->ClearModules();
             m_targMgr->ClearAllTargets(false);
-            //m_targMgr->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::Destroyed);
+            //m_targMgr->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::Destroyed);
         }
 
     SafeDelete(m_targMgr);
@@ -727,7 +727,7 @@ DynamicSpaceEntity::~DynamicSpaceEntity()
         if (!sConsole.IsShutdown()) {
             m_targMgr->ClearModules();
             m_targMgr->ClearAllTargets(false);
-            //m_targMgr->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::Destroyed);
+            //m_targMgr->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::Destroyed);
         }
 
     SafeDelete(m_targMgr);
@@ -830,7 +830,7 @@ void DynamicSpaceEntity::UpdateDamage()
         dmgChange.state = dmgState.Encode();
     PyTuple *up = dmgChange.Encode();
     //source->QueueDestinyUpdate(&up);
-    m_bubble->BubblecastDestinyUpdate(&up, "SE Damage Update");
+    m_bubble->BubblecastUpdate(&up, "SE Damage Update");
     PyDecRef(up);
 }
 

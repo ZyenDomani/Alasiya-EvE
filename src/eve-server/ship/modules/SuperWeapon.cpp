@@ -129,7 +129,7 @@ void SuperWeapon::StopCycle(bool abort)
     if (m_destinyMgr->IsWarping() or (m_bubble == nullptr))
         m_shipRef->GetPilot()->QueueDestinyEvent(&tuple);
     else
-        m_bubble->BubblecastDestinyEvent(&tuple, "DestinyEvent");
+        m_bubble->BubblecastEvent(&tuple, "DestinyEvent");
 }
 
 double SuperWeapon::DoCycle()

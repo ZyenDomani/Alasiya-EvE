@@ -2509,7 +2509,7 @@ void ShipSE::Dock() {
     if (m_targMgr != nullptr) {
         m_targMgr->ClearModules();
         m_targMgr->ClearAllTargets(false);
-        //m_targMgr->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::Docking);
+        //m_targMgr->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::Docking);
     }
 
     // if any drones are out, abandon them
@@ -2522,7 +2522,7 @@ void ShipSE::Jump(int32 fromGateID, bool showCloak/*true*/) {
     if (m_targMgr != nullptr) {
         m_targMgr->ClearModules();
         m_targMgr->ClearAllTargets(false);
-        //m_targMgr->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::Jumping);
+        //m_targMgr->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::Jumping);
     }
 
     m_shipRef->Jump();
@@ -2559,7 +2559,7 @@ void ShipSE::RemoveTarget(SpaceEntity* pSE) {
     m_shipRef->GetModuleManager()->RemoveTarget(pSE);
 
     m_targMgr->ClearTarget(pSE);
-    //m_targMgr->OnTarget(pSE, TargMgr::Mode::Lost, TargMgr::Msg::StoppedTargeting);
+    //m_targMgr->OnTarget(pSE, TargetManager::Mode::Lost, TargetManager::Msg::StoppedTargeting);
 }
 
 /*

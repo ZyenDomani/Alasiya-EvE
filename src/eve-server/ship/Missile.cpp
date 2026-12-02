@@ -156,20 +156,15 @@ Missile::Missile( InventoryItemRef self, PyServiceMgr& services, SystemManager* 
 
 void Missile::Process() {
     const double profileStartTime = (sConfig.debug.UseProfiling ? GetProfileTime() : 0.0);
-    if (!m_alive) {
-        Delete();
-        return;
-    }
-    if (m_lifeTimer.Check(false)) {
-        EndOfLife();
-        return;
-    }
-
-    //TODO:  this is never set?!?!?
     if (m_hitTimer.Check(false)) {
         m_hitTimer.Disable();
         HitTarget();
     }
+    if (m_lifeTimer.Check(false))
+        EndOfLife();
+    if (!m_alive)
+        Delete();
+
     if (sConfig.debug.UseProfiling)
         sProfiler.AddTime(Profile::Type::missile, GetProfileTime() - profileStartTime);
 }
@@ -248,7 +243,7 @@ void Missile::HitTarget() {
     // check for defender missile and blow up target missile when it hits
     if (m_self->typeID() == EVEDB::invTypes::DefenderI) {
         m_system->SendTerminalExplosion(this, pTargetSE->GetID(), m_bubble->GetID());
-        pTargetSE->GetMissileSE()->Delete();
+        pTargetSE->GetMissileSE()->EndOfLife();
         m_alive = false;
         return;
     }
@@ -283,7 +278,7 @@ void Missile::HitTarget() {
     // Fix: Correct CCP exponent math using hardcoded ln(5) denominator multiplied by DRS
     double v1 = Sr/Er;
     double exponent = (std::log(DRF) / std::log(5.0)) * DRS;
-    double v2 = pow(((Ev / V) * v1), exponent);
+    double v2 = std::pow(((Ev / V) * v1), exponent);
 
     // apply damage modifier from char skills, if applicable
     d *= m_damageMod;

@@ -773,12 +773,12 @@ void testing::UpdateDungeons() {
         switch (factionID) {
             // A = site - 1:mission, 2:grav, 3:mag, 4:radar, 5:ladar, 6:ded, 7:anomaly, 8:unrated, 9:escalation
             // E = faction - 0=code defined, 1=Serpentis, 2=Angel, 3=Blood, 4=Guristas, 5=Sansha, 6=Drones
-            case 1:  factionID = factionSerpentis;  break;
-            case 2:  factionID = factionAngel;  break;
-            case 3:  factionID = factionBloodRaider;  break;
-            case 4:  factionID = factionGuristas;  break;
-            case 5:  factionID = factionSanshas;  break;
-            case 6:  factionID = factionUnknown;  break;
+            case 1:  factionID = Faction::Serpentis;  break;
+            case 2:  factionID = Faction::Angel;  break;
+            case 3:  factionID = Faction::BloodRaider;  break;
+            case 4:  factionID = Faction::Guristas;  break;
+            case 5:  factionID = Faction::Sanshas;  break;
+            case 6:  factionID = Faction::Unknown;  break;
         }
 
         sDatabase.RunQuery(err, "INSERT INTO dunDungeons("

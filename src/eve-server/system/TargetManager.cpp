@@ -72,16 +72,17 @@ bool TargetManager::Process() {
             continue;
         }
         switch (itr->second->state) {
-            case TargMgr::State::Idle:
-            case TargMgr::State::Locked:{          //do nothing
+            case State::Idle:
+            case State::Locked:{          //do nothing
             } break;
-            case TargMgr::State::Passive:   // this will be used with stealth modules (which, ofc, are not written yet)
-            case TargMgr::State::Locking: {
+            case State::Passive:   // this will be used with stealth modules (which, ofc, are not written yet)
+            case State::Locking: {
                 if (itr->second->timer.Check(false)) {
                     itr->second->timer.Disable();
-                    itr->second->state = TargMgr::State::Locked;
+                    itr->second->state = State::Locked;
                     TargetAdded(itr->first);
-                    itr->first->TargetMgr()->TargetedByLocked(mySE);
+                    if (itr->first->TargetMgr() != nullptr)
+                        itr->first->TargetMgr()->TargetedByLocked(mySE);
                     m_canAttack = true;
                     _log(TARGET__TRACE, "%s(%u) has finished locking %s(%u)", \
                             mySE->GetName(), mySE->GetID(), itr->first->GetName(), itr->first->GetID());
@@ -183,10 +184,11 @@ bool TargetManager::StartTargeting(SpaceEntity *tSE, ShipItemRef sRef)
                 tSE->GetID(), targetDistance, lockTime);
 
     TargetEntry *te = new TargetEntry();
-        te->state = TargMgr::State::Locking;
+        te->state = State::Locking;
         te->timer.Start(lockTime * 1000);      //timer has ms resolution
     m_targets[tSE] = te;
-    tSE->TargetMgr()->TargetedAdd(mySE);
+    if (tSE->TargetMgr() != nullptr)
+        tSE->TargetMgr()->TargetedAdd(mySE);
 
     sEntityMgr.AddTargMgr(mySE, this);
 
@@ -222,8 +224,8 @@ bool TargetManager::StartTargeting(SpaceEntity* tSE, uint16 lockTime, uint8 maxL
     // Check against max target range, except drones
     if (!mySE->IsDroneSE()) {
         Vector3d delta = tSE->GetPosition() - mySE->GetPosition();
-        double dist = delta.Length();
-        if (dist > maxTargetLockRange) {
+        double distSq = delta.LengthSq();
+        if (distSq > (maxTargetLockRange * maxTargetLockRange)) {
             _log(TARGET__TRACE, " %s(%u): Told to target %s(%u), but they are too far away.  Begin Approaching.", \
                 mySE->GetName(), mySE->GetID(), tSE->GetName(), tSE->GetID());
             chase = true;
@@ -232,10 +234,11 @@ bool TargetManager::StartTargeting(SpaceEntity* tSE, uint16 lockTime, uint8 maxL
     }
 
     TargetEntry *te = new TargetEntry();
-        te->state = TargMgr::State::Locking;
+        te->state = State::Locking;
         te->timer.Start(lockTime);
     m_targets[tSE] = te;
-    tSE->TargetMgr()->TargetedAdd(mySE);
+    if (tSE->TargetMgr() != nullptr)
+        tSE->TargetMgr()->TargetedAdd(mySE);
 
     _log(TARGET__INFO, "%s(%u) started targeting %s(%u) (%.2fs lock time)", \
             mySE->GetName(), mySE->GetID(), tSE->GetName(), tSE->GetID(), static_cast<float>(lockTime / 1000.0f));
@@ -267,10 +270,11 @@ void TargetManager::RemoveTarget(SpaceEntity* tSE) {
 }
 
 void TargetManager::ClearTarget(SpaceEntity *tSE) {
-    if (tSE == nullptr)
+    if ((tSE == nullptr) or tSE->IsDead())
         return;
     //let the other entity know they are no longer targeted.
-    tSE->TargetMgr()->TargetedByLost(mySE);
+    if (tSE->TargetMgr() != nullptr)
+        tSE->TargetMgr()->TargetedByLost(mySE);
     //clear it from our own state
     TargetLost(tSE);
     if (m_targets.empty()) {
@@ -469,7 +473,7 @@ void TargetManager::TargetedAdd(SpaceEntity *tSE) {
         _log(TARGET__TRACE, "%s(%u) - %s(%u) has started target lock on me.", \
                 mySE->GetName(), mySE->GetID(), tSE->GetName(), tSE->GetID());
         TargetedByEntry *te = new TargetedByEntry();
-        te->state = TargMgr::State::Locking;
+        te->state = State::Locking;
         m_targetedBy[tSE] = te;
     }
 
@@ -526,6 +530,17 @@ bool TargetManager::IsTargeting(SpaceEntity* tSE) {
     return (m_targets.find(tSE) != m_targets.end());
 }
 
+bool TargetManager::IsTargetLocked(SpaceEntity* tSE) {
+    if (m_targets.empty())
+        return false;
+
+    auto itr = m_targets.find(tSE);
+    if (itr == m_targets.end())
+        return false;
+
+    return (itr->second->state == State::Locked);
+}
+
 bool TargetManager::IsTargetedBy(SpaceEntity* pSE) {
     return (m_targetedBy.find(pSE) != m_targetedBy.end());
 }
@@ -539,7 +554,7 @@ SpaceEntity* TargetManager::GetFirstTarget(bool need_locked/*false*/) {
 
     std::map<SpaceEntity *, TargetEntry *>::iterator itr = m_targets.begin();
     for (; itr != m_targets.end(); itr++)
-        if (itr->second->state == TargMgr::State::Locked)
+        if (itr->second->state == State::Locked)
             return itr->first;
 
     return nullptr;
@@ -580,7 +595,7 @@ SpaceEntity* TargetManager::GetTarget(uint32 targetID, bool need_locked/*true*/)
         if (itr->first->GetID() != targetID)
             continue;
         //found it...
-        if (need_locked and (itr->second->state != TargMgr::State::Locked)) {
+        if (need_locked and (itr->second->state != State::Locked)) {
             _log(TARGET__INFO, "Found target %u, but it is not locked.", targetID);
             continue;
         }
@@ -684,7 +699,7 @@ void TargetManager::Depleted(InventoryItemRef iRef) {
 // specific for asteroids; only called by asteroids
 void TargetManager::Depleted(MiningLaser* pMod) {
     if (!mySE->IsAsteroidSE()) {
-        codelog(MODULE__ERROR, "TargMgr::Depleted() called by Non Asteroid %s", mySE->GetName());
+        codelog(MODULE__ERROR, "Depleted() called by Non Asteroid %s", mySE->GetName());
         return;
     }
 
@@ -724,7 +739,7 @@ float TargetManager::TimeToLock(ShipItemRef sRef, SpaceEntity* tSE) const {
 
         //https://wiki.eveonline.com/en/wiki/Targeting_speed
         //locktime = 40000/(scanres * asinh(sigrad)^2)
-        float time(40000 / (scanRes * pow(asinh(sigRad), 2)));   // higher scan res means faster lock time.
+        float time(40000 / (scanRes * std::pow(asinh(sigRad), 2)));   // higher scan res means faster lock time.
 
         /*  distance-based modifier to targeting speed?         sure, why the hell not?   -allan 27.6.15
          *  +0.1s for each 10k distance
@@ -825,6 +840,8 @@ std::string TargetManager::TargetList(uint16 &length, uint16 &count) {
 void TargetManager::Dump() const {
     if (!is_log_enabled(TARGET__DUMP))
         return;
+    if (mySE->IsMissileSE())
+        return;
 
     _log(TARGET__DUMP, "Target Dump for %s(%u):", mySE->GetName(), mySE->GetID());
     if (m_targets.empty()) {
@@ -868,23 +885,23 @@ void TargetedByEntry::Dump(SpaceEntity* pSE) const {
 
 const char* TargetManager::GetStateName(uint8 state) {
     switch(state) {
-        case TargMgr::State::Idle:      return "Idle";
-        case TargMgr::State::Locking:   return "Locking";
-        case TargMgr::State::Passive:   return "Passive";
-        case TargMgr::State::Locked:    return "Locked";
+        case State::Idle:      return "Idle";
+        case State::Locking:   return "Locking";
+        case State::Passive:   return "Passive";
+        case State::Locked:    return "Locked";
         default:                        return "Invalid";
     }
 }
 
 const char* TargetManager::GetModeName(uint8 mode) {
     switch(mode) {
-        case TargMgr::Mode::None:       return "None";
-        case TargMgr::Mode::Add:        return "Add";
-        case TargMgr::Mode::Lost:       return "Lost";
-        case TargMgr::Mode::Clear:      return "Clear";
-        case TargMgr::Mode::OtherAdd:   return "OtherAdd";
-        case TargMgr::Mode::OtherLost:  return "OtherLost";
-        case TargMgr::Mode::LockedBy:   return "LockedBy";
+        case Mode::None:       return "None";
+        case Mode::Add:        return "Add";
+        case Mode::Lost:       return "Lost";
+        case Mode::Clear:      return "Clear";
+        case Mode::OtherAdd:   return "OtherAdd";
+        case Mode::OtherLost:  return "OtherLost";
+        case Mode::LockedBy:   return "LockedBy";
         default:                        return "Invalid";
     }
 }

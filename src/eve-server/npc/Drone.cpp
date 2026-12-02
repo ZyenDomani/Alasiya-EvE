@@ -639,7 +639,7 @@ void DroneSE::StateChange() {
             du.targetID = (GetTargetID() == 0 ? PyStatic.NewNone() : new PyInt(GetTargetID()));
         PyTuple* up(du.Encode());
         if (m_bubble != nullptr)
-            m_bubble->BubblecastDestinyUpdate(&up, "Drone State Change (online)");
+            m_bubble->BubblecastUpdate(&up, "Drone State Change (online)");
     } else {
         PyList* list = new PyList();
             list->AddItemInt(m_self->itemID());
@@ -653,7 +653,7 @@ void DroneSE::StateChange() {
             up->SetItem(0, new PyString("OnDroneStateChange"));
             up->SetItem(1, list);
         if (m_bubble != nullptr)
-            m_bubble->BubblecastDestinyUpdate(&up, "Drone State Change (offline)");
+            m_bubble->BubblecastUpdate(&up, "Drone State Change (offline)");
     }
 }
 
@@ -861,24 +861,21 @@ void DroneSE::UpdateDroneWithSkills() {
 }
 
 void DroneSE::SendBallData() {
-    // testing
-    //return;
-    //  testing....send ball data packets
     std::vector<PyTuple*> updates;
-    SetBallAgility sbagility;
-        sbagility.entityID = GetID();
-        sbagility.agility = m_self->GetAttribute(AttrInertiaMod).get_double();
-    updates.push_back(sbagility.Encode());
-    SetBallMass sbmass;
-        sbmass.entityID = GetID();
-        sbmass.mass = m_self->mass();
-    updates.push_back(sbmass.Encode());
-    SetBallSpeed sbms;
-        sbms.entityID = GetID();
-        sbms.speed = m_self->GetAttribute(AttrMaxVelocity).get_double();
-    updates.push_back(sbms.Encode());
+    SetBallAgility sba;
+        sba.entityID = GetID();
+        sba.agility = m_self->GetAttribute(AttrInertiaMod).get_double();
+    updates.push_back(sba.Encode());
+    SetBallMass sbm;
+        sbm.entityID = GetID();
+        sbm.mass = m_self->mass();
+    updates.push_back(sbm.Encode());
+    SetBallSpeed sbs;
+        sbs.entityID = GetID();
+        sbs.speed = m_self->GetAttribute(AttrMaxVelocity).get_double();
+    updates.push_back(sbs.Encode());
     if (m_bubble != nullptr)
-        m_bubble->BubblecastDestinyUpdate(updates, "Drone Ball Data");
+        m_bubble->BubblecastUpdate(updates, "Drone Ball Data");
 }
 
 

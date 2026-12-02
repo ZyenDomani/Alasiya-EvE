@@ -931,14 +931,74 @@ PyResult Command_stresstest(Client* pClient, CommandDB* db, PyServiceMgr* servic
         std::ostringstream str; // for 'help' printing
         str << "StressTest Command Processor - Help File<br>"; //120
         str << ".stresstest <help|spawn|mode|status|clear|ttl><br>"; //120
-        str << " spawn <count> [factionID] [spread]<br>";  //85
+        str << " spawn <count> [factionID]<br>";  //85
         str << " mode <idle|orbit|swarm|warp|combat|follow|random><br>"; //80
+        str << " wrecks <on|off|toggle><br>";
+        str << " clear <all><br>"; //77
         str << " ttl <minutes><br>"; //77
-        str << "typical use is .stresstest spawn 100<br>";  //35
+        str << " battle <fleet count> <ships per fleet><br>";
+        str << "typical use is .stresstest spawn 10<br>";  //35
+        str << "NOTE: all commands should be lower-case.<br>"; //77
+        str << "NOTE2: large fleets should use <alt><shift>x to turn off brackets.<br>"; //77
         int size = 500;
         char reply[size];
         snprintf(reply, size, str.str().c_str());
         pClient->SendInfoModalMsg(reply);
+        return nullptr;
+    } else if (strcmp(args.arg(1).c_str(), "ttl") == 0) {
+        uint32 ttl = 0;
+        if (args.isNumber(2)) {
+            ttl = atoi(args.arg(2).c_str());
+        } else {
+            throw CustomError("StressTest: <ttl> should be a number.");
+        }
+        sStressTest.SetTTL(ttl);
+        pClient->SendNotifyMsg("StressTest: TTL set to %u minutes.", ttl);
+    } else if (strcmp(args.arg(1).c_str(), "wrecks") == 0) {
+        bool wrecks = sConfig.server.StressWrecks;
+        if (args.argCount() > 2) {
+            if (strcmp(args.arg(2).c_str(), "on") == 0) {
+                wrecks = true;
+            } else if (strcmp(args.arg(2).c_str(), "off") == 0) {
+                wrecks = false;
+            } else if (strcmp(args.arg(2).c_str(), "toggle") == 0) {
+                wrecks = !wrecks;
+            } else {
+                pClient->SendNotifyMsg("StressTest: Invalid wrecks arg.");
+                wrecks = false;
+            }
+        } else {
+            wrecks = !wrecks;
+        }
+        sConfig.server.StressWrecks = wrecks;
+        pClient->SendNotifyMsg("StressTest: Wreck creation %s.", wrecks ? "enabled":"disabled");
+        return nullptr;
+    } else if (strcmp(args.arg(1).c_str(), "battle") == 0) {
+        uint8 ships = 0;
+        uint8 fleets = 0;
+        // start with highest and fall thru for remaining args
+        switch (args.argCount()) {
+            case 4:  {
+                if (args.isNumber(3)) {
+                    // eventually this will be a faction, either id or name
+                    ships = atoi(args.arg(3).c_str());
+                } else {
+                    throw CustomError("StressTest: <ships per fleet> should be a number.");
+                }
+            }
+            case 3:  {
+                if (args.isNumber(2)) {
+                    fleets = atoi(args.arg(2).c_str());
+                } else {
+                    throw CustomError("StressTest: <fleet count> should be a number.");
+                }
+            } break;
+            default: {
+                throw CustomError("StressTest: Missing Arguments (use '.stresstest help' for usage)");
+            } break;
+        }
+        sStressTest.Battle(pSysMgr, pBubble, fleets, ships);
+        pClient->SendNotifyMsg("StressTest: Note: Battle may take up to 45 seconds for all fleets to arrive and engage.");
         return nullptr;
     } else if (strcmp(args.arg(1).c_str(), "status") == 0) {
         sStressTest.Status(pClient);
@@ -953,42 +1013,64 @@ PyResult Command_stresstest(Client* pClient, CommandDB* db, PyServiceMgr* servic
         }
     } else if (strcmp(args.arg(1).c_str(), "spawn") == 0) {
         // test for all possible args for 'spawn'
-        uint16 factionID = 0;
-        uint16 count = 0;
-        uint16 spread = 0;
+        uint32 factionID = 0;
+        uint8 count = 0;
         // start with highest and fall thru for remaining args
         switch (args.argCount()) {
-            case 4: {
-                if (args.isNumber(4)) {
-                    spread = atoi(args.arg(4).c_str());
-                } else {
-                    throw CustomError("StressTest: <spread> should be a number.");
-                }
-            }
-            case 3:  {
+            case 4:  {
                 if (args.isNumber(3)) {
                     // eventually this will be a faction, either id or name
                     factionID = atoi(args.arg(3).c_str());
+                    if (!IsFactionID(factionID))
+                        throw CustomError("StressTest: <factionID> should be a factionID (500001-500022).");
                 } else {
                     throw CustomError("StressTest: <factionID> should be a number.");
                 }
             }
-            case 2:  {
+            case 3:  {
                 if (args.isNumber(2)) {
                     count = atoi(args.arg(2).c_str());
                 } else {
                     throw CustomError("StressTest: <count> should be a number.");
                 }
             } break;
-            case 1: {
+            default: {
                 throw CustomError("StressTest: Missing Arguments (use '.stresstest help' for usage)");
             } break;
         }
-        sStressTest.Spawn(pSysMgr, pBubble, count, factionID, spread);
-        throw CustomError("StressTest: Spawned %u ships.", count);
+        sStressTest.Spawn(pSysMgr, pBubble, count, factionID);
+        pClient->SendNotifyMsg("StressTest: Spawned %u ships.", count);
+    } else if (strcmp(args.arg(1).c_str(), "mode") == 0) {
+        // set mode for all stress fleets  <idle|orbit|swarm|warp|combat|follow|random>
+        if (strcmp(args.arg(2).c_str(), "idle") == 0) {
+            // this mode doesnt require a target
+            sStressTest.SetMode(pBubble->GetID(), StressTestMgr::Mode::Idle);
+            pClient->SendNotifyMsg("StressTest: Fleet Mode set to Idle.");
+        } else if (strcmp(args.arg(2).c_str(), "orbit") == 0) {
+            // this mode doesnt require a target
+            sStressTest.SetMode(pBubble->GetID(), StressTestMgr::Mode::Orbit);
+            pClient->SendNotifyMsg("StressTest: Fleet Mode set to Orbit.");
+        } else if (strcmp(args.arg(2).c_str(), "swarm") == 0) {
+            sStressTest.SetMode(pBubble->GetID(), StressTestMgr::Mode::Swarm, pClient->GetShipSE());
+            pClient->SendNotifyMsg("StressTest: Fleet Mode set to Swarm.");
+        } else if (strcmp(args.arg(2).c_str(), "warp") == 0) {
+            // this mode doesnt require a target
+            sStressTest.SetMode(pBubble->GetID(), StressTestMgr::Mode::Warp);
+            pClient->SendNotifyMsg("StressTest: Fleet Mode set to Warp.");
+        } else if (strcmp(args.arg(2).c_str(), "combat") == 0) {
+            // this mode doesnt require a target
+            sStressTest.SetMode(pBubble->GetID(), StressTestMgr::Mode::Combat);
+            pClient->SendNotifyMsg("StressTest: Fleet Mode set to Combat.");
+        } else if (strcmp(args.arg(2).c_str(), "follow") == 0) {
+            sStressTest.SetMode(pBubble->GetID(), StressTestMgr::Mode::Follow, pClient->GetShipSE());
+            pClient->SendNotifyMsg("StressTest: Fleet Mode set to Follow.");
+        } else if (strcmp(args.arg(2).c_str(), "random") == 0) {
+            sStressTest.SetMode(pBubble->GetID(), StressTestMgr::Mode::Random, pClient->GetShipSE());
+            pClient->SendNotifyMsg("StressTest: Fleet Mode set to Random.");
+        } else {
+            throw CustomError("StressTest: Missing Arguments (use '.stresstest help' for usage)");
+        }
     }
-
-    throw CustomError("StressTest: Command Processor Incomplete");
 
     return nullptr;
 }

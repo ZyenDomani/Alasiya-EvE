@@ -1292,7 +1292,7 @@ void DroneAI::Target(SpaceEntity* pTargetSE) {
 
 void DroneAI::ClearTarget() {
     mySE->TargetMgr()->ClearTarget(targetSE);
-    //mySE->TargetMgr()->OnTarget(pSE, TargMgr::Mode::Lost);
+    //mySE->TargetMgr()->OnTarget(pSE, TargetManager::Mode::Lost);
 
     targetSE = nullptr;
     SetIdle();
@@ -1568,14 +1568,14 @@ void DroneAI::OrbitTarget() {
         if (m_state == DroneAI::State::ReturnBay)
             close = m_orbitDistance;
         m_sendCmd = false;
-        CmdOrbit du;
-            du.entityID = mySE->GetID();
-            du.orbitEntityID = targetID;
-            du.distance = close;
-        updates.push_back(du.Encode());
+        CmdOrbitBall ob;
+            ob.entityID = mySE->GetID();
+            ob.orbitEntityID = targetID;
+            ob.distance = close;
+        updates.push_back(ob.Encode());
     }
 
-    mySE->SysBubble()->BubblecastDestinyUpdate(updates, "drone ssf (maybe orbit)");
+    mySE->SysBubble()->BubblecastUpdate(updates, "drone ssf (maybe orbit)");
 
     m_moveTime = GetTimeMSeconds();
     if (is_log_enabled(DRONE__MOVE))
@@ -1639,7 +1639,7 @@ void DroneAI::FindTarget() {
         // sort by size
         std::map<int32, SpaceEntity*>  sizeMap;
         std::map<SpaceEntity *, TargetedByEntry*>::iterator itr = targetby.begin();
-        for (; itr != targetby.end(); ++itr)  // if (itr->second->state == TargMgr::State::Locked)
+        for (; itr != targetby.end(); ++itr)  // if (itr->second->state == TargetManager::State::Locked)
             sizeMap[itr->first->GetRadius()] = itr->first;
 
         // do we have any candidates?
@@ -2078,7 +2078,7 @@ void DroneAI::ClearAllTargets() {
     m_repeat = false;
     m_focusfire = false;
     mySE->TargetMgr()->ClearAllTargets();
-    //mySE->TargetMgr()->OnTarget(nullptr, TargMgr::Mode::Clear, TargMgr::Msg::ClientReq);
+    //mySE->TargetMgr()->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::ClientReq);
     targetSE = nullptr;
 }
 
@@ -2094,7 +2094,7 @@ void DroneAI::SendTrueState(int8 state) {
         du.targetID = (GetTargetID() == 0 ? PyStatic.NewNone() : new PyInt(GetTargetID()));
     PyTuple* up(du.Encode());
     if (mySE->SysBubble() != nullptr)
-        mySE->SysBubble()->BubblecastDestinyUpdate(&up, "Drone State Change");
+        mySE->SysBubble()->BubblecastUpdate(&up, "Drone State Change");
 }
 
 bool DroneAI::IsIdle() {
@@ -2321,7 +2321,7 @@ void DroneAI::Stop() {
         CmdStop stop;
             stop.entityID = mySE->GetID();
         PyTuple* up = stop.Encode();
-        mySE->SysBubble()->BubblecastDestinyUpdate(&up, "Drone Stop");
+        mySE->SysBubble()->BubblecastUpdate(&up, "Drone Stop");
     }
 }
 
@@ -2634,7 +2634,7 @@ void DroneAI::UpdatePosition(bool update/*false*/) {
             du.y = pos.y;
             du.z = pos.z;
         PyTuple* up = du.Encode();
-        mySE->SysBubble()->BubblecastDestinyUpdate(&up, "Drone Position Update");
+        mySE->SysBubble()->BubblecastUpdate(&up, "Drone Position Update");
         PyDecRef(up);
     }
 }
@@ -2645,7 +2645,7 @@ void DroneAI::SendSpeedFraction() {
         ssf.fraction = m_userSpeedFraction;
     PyTuple* up = ssf.Encode();
     if (mySE->SysBubble() != nullptr)
-        ;// edit  mySE->SysBubble()->BubblecastDestinyUpdate(&up, "Drone Speed Update");
+        ;// edit  mySE->SysBubble()->BubblecastUpdate(&up, "Drone Speed Update");
 }
 
 /*
@@ -2675,10 +2675,10 @@ void DroneAI::SendGFX(Client* pClient/*nullptr*/) {
     InventoryItemRef iRef = mySE->GetSelf();
     // effects are listed in EVE_Effects.h
     //  NOTE: drones are called 'entities' in client; EVE_Effects has 'entityxxx' for gfx...may not be used like this.
-    uint16 gfxID(iRef->GetAttribute(AttrGfxTurretID).get_uint32());
+    int32 gfxID = iRef->GetAttribute(AttrGfxTurretID).get_int();
 
     bool active = false, start = false, repeat = false;
-    if (m_action == DroneAI::Action::Engaged) {
+    if ((m_action == DroneAI::Action::Engaged) and (targetSE != nullptr)) {
         if (iRef->groupID() != EVEDB::invGroups::Mining_Drone)
             repeat = true;
         start = true;
@@ -2711,7 +2711,7 @@ void DroneAI::SendGFX(Client* pClient/*nullptr*/) {
         up->Dump(EFFECTS__DUMP, "");
 
     if (pClient == nullptr) {
-        mySE->SysBubble()->BubblecastDestinyUpdate(&up, "Drone GFX Bcast");
+        mySE->SysBubble()->BubblecastUpdate(&up, "Drone GFX Bcast");
     } else {
         // this is to update new ship in bubble with active gfx
         pClient->QueueDestinyUpdate(&up);

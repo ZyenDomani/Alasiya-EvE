@@ -82,6 +82,7 @@ public:
     void AddSpawnID(uint16 bubbleID, uint32 spawnID);
     void RemoveSpawnID(uint16 bubbleID, uint32 spawnID);
     uint32 GetBeltID(uint16 bubbleID);
+    uint32 GetGateID(uint16 bubbleID);
 
     // for .list command
     uint32 GetBubbleCount(uint32 systemID);
@@ -97,11 +98,11 @@ public:
     void GetBubbleCenterMarkers(uint32 systemID, std::vector<CosmicSignature>& anom);
 
 protected:
-    SystemBubble* MakeBubble( SystemManager* sysMgr, Vector3d position );
+    SystemBubble* MakeBubble(SystemManager* sysMgr, Vector3d position);
 
 private:
     /* map of bubbleID, spawnID */
-    std::map<uint16, uint32> m_spawnIDs;
+    std::map<uint16, uint32> m_spawnIDs;                // TODO:  this is set and maintained but not used anywhere
 
     std::list<SystemBubble*> m_bubbles;                 //for proc only.
     std::vector<SpaceEntity*> m_wanderers;             //entities that are no longer in their bubble, but not removed

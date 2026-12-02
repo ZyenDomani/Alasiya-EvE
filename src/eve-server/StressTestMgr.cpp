@@ -1,6 +1,7 @@
 /**
  * StressTestMgr.cpp
  *      this class is for stress-testing server processing using temp NPC ships
+ *      it will also enable verification of npc systems (creation, positioning, movement and ai logic/methods)
  *  this manager will:
  *      use temporary itemIDs upon creation to avoid saves and other db hits.  this keeps db out of test
  *      create and maintain up to 2000 ships over multiple bubbles, either random points or belts/gates
@@ -10,8 +11,8 @@
  *      use existing class methods for all movement and combat (including new bump mechanics)
  *
  * @Author:     Allan
- * @Version:    0.10
- * @AI Version: 0.10
+ * @Version:    0.83
+ * @AI Version: 0.57
  * @Date:       20Nov26
  */
 
@@ -28,7 +29,8 @@
 
 
 StressTestMgr::~StressTestMgr() {
-    ClearAll();
+    m_fleets.clear();
+    WriteStatusHtml();
 }
 
 void StressTestMgr::Process() {
@@ -39,10 +41,15 @@ void StressTestMgr::Process() {
         StressFleet& fleet = itr->second;
 
         // Check TTL expiration if enabled
-        if (fleet.ttlTimer.Enabled() && fleet.ttlTimer.Check()) {
+        if (fleet.ttlTimer.Enabled() && fleet.ttlTimer.Check(false)) {
             ClearFleet(fleet);
             itr = m_fleets.erase(itr);
             continue;
+        }
+
+        if (fleet.battleTimer.Enabled() and fleet.battleTimer.Check(false)) {
+            fleet.battleTimer.Disable();
+            SetMode(itr->first, Mode::Combat);
         }
 
         // Prune dead ships (O(1) swap-and-pop) and tally active count
@@ -78,22 +85,54 @@ void StressTestMgr::Process() {
         ++itr;
     }
 
-    // Refresh HTML dashboard every 2 seconds while fleets are active
-    if (m_htmlTimer.Check()) {
+    // Refresh HTML dashboard every 5 seconds while fleets are active
+    if (m_htmlTimer.Check())
         WriteStatusHtml();
-    }
 }
 
-void StressTestMgr::Spawn(SystemManager* pSystem, SystemBubble* pBubble, uint16 count/*100*/,
-                          uint32 factionID/*factionUnknown*/, uint16 spread/*1000*/) {
+void StressTestMgr::Battle(SystemManager* pSystem, SystemBubble* pBubble, uint8 fleets/*3*/, uint8 ships/*30*/) {
+    if ((pSystem == nullptr) or (pBubble == nullptr) or (fleets < 2) or (ships == 0))
+        return;
+
+    StressFleet& fleet = m_fleets[pBubble->GetID()];
+
+    // Top up any existing faction groups that are below <ships>
+    for (auto& cur : fleet.groups) {
+        StressGroup& group = cur.second;
+        group.mode = Mode::Combat;
+        const uint8 curSize = static_cast<uint8>(group.entities.size());
+        if (curSize >= ships)
+            continue;
+        Spawn(pSystem, pBubble, ships - curSize, group.factionID);
+    }
+
+    const uint8 maxFactions = static_cast<uint16>(sizeof(kBattleFactions) / sizeof(kBattleFactions[0]));
+    if (fleets > maxFactions)
+        fleets = maxFactions;
+
+    const uint32 numPool = sizeof(kBattleFactions) / sizeof(kBattleFactions[0]);
+
+    uint16 attempts = 0;
+    while (fleet.groups.size() < fleets && attempts < 32) {
+        ++attempts;
+        const uint32 candFaction = kBattleFactions[MakeRandomUInt(0, numPool - 1)];
+        if (fleet.groups.find(candFaction) != fleet.groups.end())
+            continue; // already in this battle—pick a distinct opposing faction
+
+        Spawn(pSystem, pBubble, ships, candFaction);
+    }
+
+    fleet.battleTimer.Start(60 * EvE::Timer::Second);
+}
+
+void StressTestMgr::Spawn(SystemManager* pSystem, SystemBubble* pBubble, uint8 count, uint32 factionID) {
     if ((pSystem == nullptr) or (pBubble == nullptr))
         return; // continue
 
     if (!IsFactionID(factionID))
         factionID = sDataMgr.GetRandomRatFactionID();
-
-    if (spread < 1000)
-        spread = 1000;
+    if (count < 1)
+        count = 100;
 
     const uint32 corpID = sDataMgr.GetFactionCorp(factionID);
     FactionData data;
@@ -106,36 +145,37 @@ void StressTestMgr::Spawn(SystemManager* pSystem, SystemBubble* pBubble, uint16 
 
     // Create or append to this bubble's StressFleet
     StressFleet& fleet = m_fleets[pBubble->GetID()];
-    if (fleet.pSystem == nullptr) {
-        fleet.pSystem     = pSystem;
-        fleet.systemID    = pSystem->GetID();
-        fleet.bubbleID    = pBubble->GetID();
-        fleet.anchorPoint = centerPt;
-        fleet.startTime   = GetFileTimeNow();
-        fleet.isNPC       = true;
-    }
+    fleet.pSystem     = pSystem;
+    fleet.systemID    = pSystem->GetID();
+    fleet.bubbleID    = pBubble->GetID();
+    fleet.anchorPoint = centerPt;
+    fleet.startTime   = GetFileTimeNow();
+    fleet.isNPC       = true;
 
-    StressGroup& grp = fleet.groups[factionID];
-    grp.factionID = factionID;
-    grp.entities.reserve(grp.entities.size() + count);
+    StressGroup& group = fleet.groups[factionID];
+    group.factionID = factionID;
+    group.mode = fleet.mode;
+    group.entities.reserve(group.entities.size() + count);
 
     for (uint16 i = 0; i < count; ++i) {
         uint16 spawnTypeID = sDataMgr.GetRandFactionRat(factionID);
 
-        // Scatter landing points within `spread` meters of bubble center
+        // Scatter landing points around bubble center
         Vector3d destPt = centerPt;
-        if (spread > 0) {
-            Vector3d jitter(MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f));
-            jitter.Normalize();
-            destPt += (jitter * MakeRandomFloat(500.0f, static_cast<float>(spread)));
-        }
+        destPt.MakeRandomPointOnSphereLayer(25000, 50000);
 
         NPC* pNPC = SpawnNPC(pSystem, pBubble, destPt, spawnTypeID, data, true);
         if (pNPC != nullptr) {
-            grp.entities.push_back(pNPC);
-            ++grp.spawnedCount;
+            pNPC->GetAI()->SetStress(Mode::Idle);
+            group.entities.push_back(pNPC);
+            ++group.spawnedCount;
         }
     }
+
+    // update status page with new fleet data
+    WriteStatusHtml();
+    // start status update timer
+    m_htmlTimer.Start(5 * EvE::Timer::Second);
 }
 
 NPC* StressTestMgr::SpawnNPC(SystemManager* pSystem, SystemBubble* pBubble, const Vector3d& spawnPt,
@@ -170,7 +210,10 @@ NPC* StressTestMgr::SpawnNPC(SystemManager* pSystem, SystemBubble* pBubble, cons
     }
 
     if (warpIn && pBubble != nullptr) {
-        pNPC->WarpTo(pBubble, spawnPt, (MakeRandomInt(-5, 10) * 1000));
+        if (!pNPC->WarpTo(pBubble, spawnPt, (MakeRandomInt(-5, 10) * 1000))) {
+            SafeDelete(pNPC);
+            return nullptr;
+        }
     } else {
         pSystem->AddNPC(pNPC);
     }
@@ -178,21 +221,78 @@ NPC* StressTestMgr::SpawnNPC(SystemManager* pSystem, SystemBubble* pBubble, cons
     return pNPC;
 }
 
-void StressTestMgr::ClearFleet(StressFleet& fleet)
+SpaceEntity* StressTestMgr::GetEnemyTarget(uint32 bubbleID, uint32 myFactionID) const
 {
-    if (fleet.pSystem != nullptr) {
-        fleet.pSystem->ClearStressWarps();
+    auto fItr = m_fleets.find(bubbleID);
+    if (fItr == m_fleets.end())
+        return nullptr;
+
+    const StressFleet& fleet = fItr->second;
+    std::vector<const std::vector<SpaceEntity*>*> enemyPools;
+    enemyPools.reserve(fleet.groups.size());
+
+    for (const auto& gPair : fleet.groups) {
+        if (gPair.first != myFactionID && !gPair.second.entities.empty()) {
+            enemyPools.push_back(&gPair.second.entities);
+        }
     }
 
+    if (enemyPools.empty())
+        return nullptr;
+
+    const auto& pool = *enemyPools[MakeRandomUInt(0, static_cast<uint32>(enemyPools.size() - 1))];
+    const size_t sz = pool.size();
+
+    // Fast random probe (up to 8 attempts)
+    for (size_t attempt = 0; attempt < 8; ++attempt) {
+        SpaceEntity* pCandidate = pool[MakeRandomUInt(0, static_cast<uint32>(sz - 1))];
+        if (pCandidate != nullptr && !pCandidate->IsDead() && pCandidate->SysBubble() != nullptr) {
+            return pCandidate;
+        }
+    }
+
+    // Linear fallback when most of the opposing group is already dead
+    for (SpaceEntity* pCandidate : pool) {
+        if (pCandidate != nullptr && !pCandidate->IsDead() && pCandidate->SysBubble() != nullptr) {
+            return pCandidate;
+        }
+    }
+
+    return nullptr;
+}
+
+void StressTestMgr::SetTTL(uint32 time) {
+    for (auto itr = m_fleets.begin(); itr != m_fleets.end(); ) {
+        StressFleet& fleet = itr->second;
+        fleet.ttlTimer.Start(time * EvE::Time::Second);
+    }
+}
+
+void StressTestMgr::ClearFleet(StressFleet& fleet) {
+    if (fleet.pSystem != nullptr)
+        fleet.pSystem->ClearStressWarps();
+
+    // Pass 1: Disengage AI & target locks while all pointers are still valid
     for (auto& gPair : fleet.groups) {
         for (SpaceEntity* pSE : gPair.second.entities) {
             if (pSE == nullptr)
                 continue;
-            if (pSE->SysBubble() != nullptr) {
-                pSE->SysBubble()->Remove(pSE);
-            }
-            if (fleet.pSystem != nullptr) {
-                fleet.pSystem->RemoveEntity(pSE);
+            if (pSE->IsNPCSE())
+                pSE->GetNPCSE()->GetAI()->SetMode(Mode::Idle);
+            if (pSE->TargetMgr() != nullptr)
+                pSE->TargetMgr()->ClearTargets();
+        }
+    }
+
+    // Pass 2: Unregister from SystemManager / BubbleManager & delete
+    for (auto& gPair : fleet.groups) {
+        for (SpaceEntity* pSE : gPair.second.entities) {
+            if (pSE == nullptr)
+                continue;
+            if (fleet.pSystem != nullptr and pSE->IsNPCSE()) {
+                fleet.pSystem->RemoveNPC(static_cast<NPC*>(pSE));
+            } else {
+                pSE->Delete();
             }
             SafeDelete(pSE);
         }
@@ -210,19 +310,50 @@ void StressTestMgr::Clear(uint32 bubbleID) {
 
     ClearFleet(itr->second);
     m_fleets.erase(itr);
+
+    WriteStatusHtml();
+    // refresh dashboard to show remaining active fleets
+    m_htmlTimer.Disable();
 }
 
-void StressTestMgr::ClearAll()
-{
-    for (auto& pair : m_fleets) {
+void StressTestMgr::ClearAll() {
+    for (auto& pair : m_fleets)
         ClearFleet(pair.second);
-    }
+
     m_fleets.clear();
-    WriteStatusHtml(); // refresh dashboard to show 0 active fleets
+    // refresh dashboard to show 0 active fleets
+    WriteStatusHtml();
+    m_htmlTimer.Disable();
 }
 
-void StressTestMgr::SetMode(uint32 bubbleID, uint8 mode, SpaceEntity* pAnchorSE /*nullptr*/)
+/*
+void StressTestMgr::SetMode(uint32 bubbleID, uint8 mode, SpaceEntity* pAnchorSE)
 {
+    if (bubbleID == 0) {
+        for (auto& fPair : m_fleets) {
+            SetFleetMode(fPair.second, mode, pAnchorSE);
+        }
+    } else {
+        auto itr = m_fleets.find(bubbleID);
+        if (itr != m_fleets.end()) {
+            SetFleetMode(itr->second, mode, pAnchorSE);
+        }
+    }
+
+    WriteStatusHtml();
+    m_htmlTimer.Disable();
+}*/
+
+uint8 StressTestMgr::GetMode(uint32 bubbleID) {
+    auto itr = m_fleets.find(bubbleID);
+    if (itr == m_fleets.end())
+        return Mode::Invalid;
+
+    StressFleet& fleet = itr->second;
+    return fleet.mode;
+}
+
+void StressTestMgr::SetMode(uint32 bubbleID, uint8 mode, SpaceEntity* pAnchorSE /*nullptr*/) {
     auto itr = m_fleets.find(bubbleID);
     if (itr == m_fleets.end())
         return;
@@ -231,36 +362,125 @@ void StressTestMgr::SetMode(uint32 bubbleID, uint8 mode, SpaceEntity* pAnchorSE 
     fleet.mode   = mode;
     fleet.cursor = 0;
 
-    if (pAnchorSE != nullptr) {
-        fleet.anchorPoint = pAnchorSE->GetPosition();
+    if (fleet.groups.empty())
+        return;
+
+    if (pAnchorSE == nullptr) {
+        // anchor wasnt sent.  find live ship in this bubble
+        auto itr = fleet.groups.begin();
+        StressGroup& group = itr->second;
+        for (uint32 attempt = 0; attempt < group.entities.size(); ++attempt) {
+            SpaceEntity* pCanidate = group.entities[MakeRandomUInt(0, static_cast<uint32>(group.entities.size() - 1))];
+            if ((pCanidate != nullptr) and (!pCanidate->IsDead()) and (pCanidate->SysBubble() != nullptr)) {
+                pAnchorSE = pCanidate;
+                break;
+            }
+        }
+
+        if (pAnchorSE == nullptr) {
+            // anchor still wasnt sent.  fall back to ?
+            SystemBubble* pBubble = sBubbleMgr.FindBubbleByID(bubbleID);
+            if (pBubble != nullptr)
+                pAnchorSE = pBubble->GetRandomEntity();
+        }
     }
 
-    for (auto& gPair : fleet.groups) {
-        gPair.second.mode = mode;
-    }
+    fleet.anchorPoint = pAnchorSE->GetPosition();
 
-    // Immediate stop when switching to Idle
     if (mode == Mode::Idle) {
         for (auto& gPair : fleet.groups) {
+            gPair.second.mode = mode;
             for (SpaceEntity* pSE : gPair.second.entities) {
-                if (pSE != nullptr && pSE->GetMoveData() != nullptr) {
-                    BallPark::Stop(pSE->GetMoveData());
+                if (pSE != nullptr && pSE->GetMoveData() != nullptr and (pSE->SysBubble() != nullptr)) {
+                    NPC* pNPC = pSE->GetNPCSE();
+                    if ((pNPC != nullptr))
+                        pNPC->GetAI()->SetMode(mode);
                 }
             }
         }
+        WriteStatusHtml();
+        m_htmlTimer.Disable();
+        return;
     }
+
+    for (auto& gPair : fleet.groups) {
+        StressGroup& group = gPair.second;
+        group.mode = mode;
+
+        for (size_t i = 0; i < group.entities.size(); ++i) {
+            SpaceEntity* pSE = group.entities[i];
+            if (pSE == nullptr || pSE->IsDead())
+                continue;
+
+            NPC* pNPC = pSE->GetNPCSE();
+            if (pNPC == nullptr)
+                continue;
+
+            uint8 eMode = mode;
+            if (mode == Mode::Random)
+                eMode = static_cast<uint8>(MakeRandomUInt(Mode::Orbit, Mode::Follow));
+
+            SpaceEntity* pTargetSE = pAnchorSE;
+            if ((eMode == Mode::Combat) or (eMode == Mode::Orbit)) {
+                pTargetSE = GetEnemyTarget(bubbleID, group.factionID);
+            } else if (eMode == Mode::Follow) {
+                // this will set given target to first npc, then each subsequent will follow the previous
+                pTargetSE = (i > 0) ? group.entities[i - 1] : pAnchorSE;
+                if ((pTargetSE == pAnchorSE) and pTargetSE->IsNPCSE()) {
+                    pTargetSE->GetNPCSE()->GetAI()->SetRandom();
+                    continue;
+                }
+            }
+
+            pNPC->GetAI()->SetMode(eMode, pTargetSE);
+        }
+    }
+
+    // Activate status update timer and update status page
+    m_htmlTimer.Start(5 * EvE::Timer::Second);
+    WriteStatusHtml();
 }
 
 void StressTestMgr::SpawnReinforcement(StressFleet& fleet, StressGroup& group, uint32 bubbleID) {
-
-}
-
-void StressTestMgr::ProcessFleetBatch(StressFleet& fleet, size_t batchSize)
-{
-    if (fleet.pSystem == nullptr || fleet.groups.empty())
+    SystemManager* pSystem = fleet.pSystem;
+    if (pSystem == nullptr)
         return;
 
-    // Collect pointers to non-empty groups so Combat mode can pair opposing factions
+    SystemBubble* pBubble = sBubbleMgr.FindBubbleByID(bubbleID);
+    if (pBubble == nullptr)
+        return;
+
+    const uint32 factionID = group.factionID;
+    const uint32 corpID    = sDataMgr.GetFactionCorp(factionID);
+
+    FactionData data;
+    data.allianceID    = factionID;
+    data.corporationID = corpID;
+    data.factionID     = factionID;
+    data.ownerID       = corpID;
+
+    Vector3d destPt = fleet.anchorPoint;
+    destPt.MakeRandomPointOnSphereLayer(2500.0, 15000.0);
+
+    const uint16 spawnTypeID = sDataMgr.GetRandFactionRat(factionID);
+    NPC* pNPC = SpawnNPC(pSystem, pBubble, destPt, spawnTypeID, data, true);
+    if (pNPC != nullptr) {
+        if (!pNPC->Load()) {
+            pNPC->Delete();
+            return;
+        }
+
+        pNPC->GetAI()->SetStress(Mode::Idle);
+        group.entities.push_back(pNPC);
+        //++group.spawnedCount;
+        ++group.reinforcements;
+    }
+}
+
+void StressTestMgr::ProcessFleetBatch(StressFleet& fleet, size_t batchSize) {
+    if (fleet.pSystem == nullptr || fleet.groups.empty() || fleet.mode == Mode::Idle)
+        return;
+
     std::vector<StressGroup*> activeGroups;
     activeGroups.reserve(fleet.groups.size());
     size_t totalEntities = 0;
@@ -274,18 +494,15 @@ void StressTestMgr::ProcessFleetBatch(StressFleet& fleet, size_t batchSize)
     if (totalEntities == 0)
         return;
 
-    // Wrap cursor if entities were pruned during combat
     if (fleet.cursor >= totalEntities)
         fleet.cursor = 0;
 
-    // Resolve an anchor entity in the bubble for Orbit / Follow modes
     SystemBubble* pBubble = sBubbleMgr.FindBubbleByID(fleet.bubbleID);
     SpaceEntity* pAnchorSE = (pBubble != nullptr) ? pBubble->GetRandomEntity() : nullptr;
 
     for (size_t step = 0; step < batchSize; ++step) {
         size_t idx = (fleet.cursor + step) % totalEntities;
 
-        // Map flat index `idx` into (StressGroup*, SpaceEntity*)
         StressGroup* pMyGroup = nullptr;
         SpaceEntity* pSE      = nullptr;
         for (StressGroup* pGrp : activeGroups) {
@@ -297,83 +514,60 @@ void StressTestMgr::ProcessFleetBatch(StressFleet& fleet, size_t batchSize)
             idx -= pGrp->entities.size();
         }
 
-        if (pSE == nullptr || pSE->IsDead())
+        if (pSE == nullptr || pSE->IsDead() || pSE->SysBubble() == nullptr || !pSE->IsNPCSE())
             continue;
 
         MoveData* mData = pSE->GetMoveData();
         if (mData == nullptr || mData->GetBallMode() == Ball::Mode::WARP)
-            continue; // never interrupt an active warp
+            continue;
 
-            uint8 activeMode = fleet.mode;
-        if (activeMode == Mode::Random) {
-            activeMode = static_cast<uint8>(MakeRandomInt(Mode::Orbit, Mode::Combat));
+        NPC* pNPC = static_cast<NPC*>(pSE);
+        NPCAI* pAI = pNPC->GetAI();
+        if (pAI == nullptr)
+            continue;
+
+        // 200 km leash: prevent any test ship from drifting outside the 250 km bubble and spawning stray bubbles
+        const Vector3d delta = pSE->GetPosition() - fleet.anchorPoint;
+        if (delta.LengthSq() > 40000000000.0) {
+            mData->SetTargetPoint(fleet.anchorPoint);
+            BallPark::GotoPoint(mData);
+            // this will need to update it's ai
+            continue;
         }
 
-        switch (activeMode) {
-            case Mode::Orbit: {
-                if (pAnchorSE != nullptr && pAnchorSE != pSE) {
-                    mData->SetTargetSE(pAnchorSE);
-                    mData->SetDesiredDistance(MakeRandomInt(5, 45) * 1000);
-                    BallPark::SetSpeedFraction(mData, 1.0f);
-                    BallPark::OrbitBall(mData);
-                }
-            } break;
+        uint8 activeMode = fleet.mode;
+        if (activeMode == Mode::Random)
+            activeMode = static_cast<uint8>(MakeRandomUInt(Mode::Orbit, Mode::Combat));
 
+        switch (activeMode) {
+            case Mode::Orbit:
             case Mode::Swarm: {
-                Vector3d dir(MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f), MakeRandomFloat(-1.0f, 1.0f));
-                dir.Normalize();
-                mData->SetHeading(dir);
-                BallPark::SetSpeedFraction(mData, MakeRandomFloat(0.5f, 1.0f));
-                BallPark::GotoDirection(mData);
+                // Re-issue Orbit/Swarm only if the ship halted or lost its anchor
+                if (!mData->IsMoving() || mData->GetTargetSE() == nullptr)
+                    pAI->SetMode(activeMode, pAnchorSE);
             } break;
 
             case Mode::Follow: {
-                if (pAnchorSE != nullptr && pAnchorSE != pSE) {
-                    mData->SetTargetSE(pAnchorSE);
-                    mData->SetDesiredDistance(MakeRandomInt(2, 15) * 1000);
-                    BallPark::SetSpeedFraction(mData, 1.0f);
-                    BallPark::FollowBall(mData);
+                if (!mData->IsMoving() || mData->GetTargetSE() == nullptr) {
+                    SpaceEntity* pLead = (pAnchorSE != nullptr && pAnchorSE != pSE) ? pAnchorSE : nullptr;
+                    pAI->SetMode(Mode::Follow, pLead);
                 }
             } break;
 
             case Mode::Warp: {
-                // Warp batch to a different belt/bubble in the system (or back to fleet's home bubble)
-                uint32 destBeltID = fleet.pSystem->GetRandBeltID();
-                if (destBeltID == pSE->SysBubble()->GetID())
-                    destBeltID = fleet.pSystem->GetRandBeltID();
-                SpaceEntity* pDestSE = fleet.pSystem->GetSE(destBeltID);
-                if (pDestSE != nullptr && pDestSE->SysBubble() != nullptr) {
-                    SystemBubble* pDestBubble = pDestSE->SysBubble();
-                    if (pDestBubble != nullptr && pDestBubble != pSE->SysBubble() && pSE->IsNPCSE()) {
-                        static_cast<NPC*>(pSE)->WarpTo(pDestBubble, pDestBubble->GetCenter(), MakeRandomInt(2, 15) * 1000);
-                    }
-                }
+                // Grid-local closed-form reposition warp within the active test bubble (30km - 120km)
+                pAI->SetMode(Mode::Warp, nullptr);
             } break;
 
             case Mode::Combat: {
-                if (!pSE->IsNPCSE() || activeGroups.size() < 2)
+                if (activeGroups.size() < 2)
                     break;
 
-                NPC* pNPC = static_cast<NPC*>(pSE);
-                // Only assign a new enemy if this NPC doesn't already have a live target
-                if (!pNPC->TargetMgr()->HasNoTargets())
-                    break;
-
-                // Pick a random opposing faction group
-                StressGroup* pEnemyGrp = nullptr;
-                for (size_t attempt = 0; attempt < activeGroups.size(); ++attempt) {
-                    StressGroup* pCand = activeGroups[MakeRandomUInt(0, static_cast<uint32>(activeGroups.size() - 1))];
-                    if (pCand->factionID != pMyGroup->factionID && !pCand->entities.empty()) {
-                        pEnemyGrp = pCand;
-                        break;
-                    }
-                }
-
-                if (pEnemyGrp != nullptr) {
-                    SpaceEntity* pEnemy = pEnemyGrp->entities[MakeRandomUInt(0, static_cast<uint32>(pEnemyGrp->entities.size() - 1))];
-                    if (pEnemy != nullptr && !pEnemy->IsDead()) {
-                        pNPC->GetAI()->Target(pEnemy);
-                    }
+                // Only pick a new target if this ship currently has no locked/locking target
+                if (pNPC->TargetMgr()->HasNoTargets()) {
+                    SpaceEntity* pEnemy = GetEnemyTarget(fleet.bubbleID, pMyGroup->factionID);
+                    if (pEnemy != nullptr)
+                        pAI->SetMode(Mode::Combat, pEnemy);
                 }
             } break;
         }
@@ -384,9 +578,13 @@ void StressTestMgr::ProcessFleetBatch(StressFleet& fleet, size_t batchSize)
 
 void StressTestMgr::Status(Client* pClient) {
     WriteStatusHtml();
-    //pClient->OpenBrowser(sConfig.files.StressHtmlUrl);
-    //  <a href="http://localhost/stresstest.html">Open StressTest Monitor</a>
-
+    pClient->SendInfoModalMsg(
+        "<b>Alasiya-EvE StressTest Dashboard Ready</b><br><br>"
+        "Click below to open in the In-Game Browser:<br>"
+        "<a href=\"http://192.168.1.3/stressdata.html\">Open StressTest Live Monitor</a><br>"
+        "<a href=\"http://192.168.1.3/staticdata.html\">Open StaticData Report</a><br>"
+        "<a href=\"http://192.168.1.3/missiondata.html\">Open MissionData Report</a>"
+    );
 }
 
 void StressTestMgr::WriteStatusHtml() {
@@ -404,9 +602,9 @@ void StressTestMgr::WriteStatusHtml() {
     // Collect and sort active fleets by (systemID, bubbleID)
     std::vector<const StressFleet*> sortedFleets;
     sortedFleets.reserve(m_fleets.size());
-    for (const auto& pair : m_fleets) {
+    for (const auto& pair : m_fleets)
         sortedFleets.push_back(&pair.second);
-    }
+
     std::sort(sortedFleets.begin(), sortedFleets.end(),
               [](const StressFleet* a, const StressFleet* b) {
                   if (a->systemID != b->systemID)
@@ -414,39 +612,39 @@ void StressTestMgr::WriteStatusHtml() {
                   return a->bubbleID < b->bubbleID;
               });
 
-    out << "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-    << "<meta http-equiv='refresh' content='2'>"
-    << "<title>Alasiya-EvE StressTest Monitor</title>"
-    << "<style>"
-    << "body{background:#0b0e11;color:#cfd8dc;font-family:Consolas,monospace;font-size:12px;margin:12px;}"
-    << "h2{color:#4fc3f7;border-bottom:1px solid #263238;padding-bottom:4px;margin:10px 0 6px;}"
-    << "table{width:100%;border-collapse:collapse;margin-bottom:14px;}"
-    << "th{background:#161d24;color:#81d4fa;text-align:left;padding:6px;border:1px solid #263238;}"
-    << "td{padding:5px 6px;border:1px solid #1c252c;}"
-    << "tr:nth-child(even){background:#10151a;}"
-    << ".win{color:#66bb6a;font-weight:bold;} .warn{color:#ffa726;} .bad{color:#ef5350;}"
-    << "</style></head><body>";
+    out << std::fixed << std::setprecision(2) << "<!DOCTYPE html><html><head><meta charset='utf-8'>\n"
+    << "<meta http-equiv='refresh' content='5'>\n"
+    << "<title>Alasiya-EvE StressTest Monitor</title>\n"
+    << "<style>\n"
+    << "body{background:#0b0e11;color:#cfd8dc;font-family:Consolas,monospace;font-size:12px;margin:12px;}\n"
+    << "h2{color:#4fc3f7;border-bottom:1px solid #263238;padding-bottom:4px;margin:10px 0 6px;}\n"
+    << "table{width:100%;border-collapse:collapse;margin-bottom:14px;}\n"
+    << "th{background:#161d24;color:#81d4fa;text-align:left;padding:6px;border:1px solid #263238;}\n"
+    << "td{padding:5px 6px;border:1px solid #1c252c;}\n"
+    << "tr:nth-child(even){background:#10151a;}\n"
+    << ".win{color:#66bb6a;font-weight:bold;} .warn{color:#ffa726;} .bad{color:#ef5350;}\n"
+    << "</style></head><body>\n";
 
     // Top Profiler Telemetry Banner
-    out << "<h2>Alasiya-EvE :: StressTest Live Monitor</h2>"
-    << "<table><tr>"
+    out << "<h2>Alasiya-EvE :: StressTest Live Monitor</h2>\n"
+    << "<table><tr>\n"
     << "<th>Active Bubbles</th><th>EntityMgr Avg/Hi</th><th>SystemMgr Avg/Hi</th>"
     << "<th>Bubbles Avg/Hi</th><th>BallPark Avg/Hi</th><th>NPC AI Avg/Hi</th>"
-    << "</tr><tr>"
-    << "<td>" << sortedFleets.size() << "</td>"
-    << "<td>" << sProfiler.GetAvg(Profile::Type::entityS) << " / " << sProfiler.GetHi(Profile::Type::entityS) << " us</td>"
-    << "<td>" << sProfiler.GetAvg(Profile::Type::system)  << " / " << sProfiler.GetHi(Profile::Type::system)  << " us</td>"
-    << "<td>" << sProfiler.GetAvg(Profile::Type::bubbles) << " / " << sProfiler.GetHi(Profile::Type::bubbles) << " us</td>"
-    << "<td>" << sProfiler.GetAvg(Profile::Type::destiny) << " / " << sProfiler.GetHi(Profile::Type::destiny) << " us</td>"
-    << "<td>" << sProfiler.GetAvg(Profile::Type::npc)     << " / " << sProfiler.GetHi(Profile::Type::npc)     << " us</td>"
-    << "</tr></table>";
+    << "</tr><tr>\n"
+    << "<td>" << sortedFleets.size() << "</td>\n"
+    << "<td>" << sProfiler.GetAvg(Profile::Type::entityS) << " / " << sProfiler.GetHi(Profile::Type::entityS) << " us</td>\n"
+    << "<td>" << sProfiler.GetAvg(Profile::Type::system)  << " / " << sProfiler.GetHi(Profile::Type::system)  << " us</td>\n"
+    << "<td>" << sProfiler.GetAvg(Profile::Type::bubbles) << " / " << sProfiler.GetHi(Profile::Type::bubbles) << " us</td>\n"
+    << "<td>" << sProfiler.GetAvg(Profile::Type::destiny) << " / " << sProfiler.GetHi(Profile::Type::destiny) << " us</td>\n"
+    << "<td>" << sProfiler.GetAvg(Profile::Type::npc)     << " / " << sProfiler.GetHi(Profile::Type::npc)     << " us</td>\n"
+    << "</tr></table>\n";
 
     // Active Theaters Sorted by systemID : bubbleID
-    out << "<h2>Active Test Bubbles (Sorted by SystemID : BubbleID)</h2>"
-    << "<table><tr>"
+    out << "<h2>Active Test Bubbles (Sorted by SystemID : BubbleID)</h2>\n"
+    << "<table><tr>\n"
     << "<th>System : Bubble</th><th>System Name</th><th>Mode</th><th>Entity Type</th>"
-    << "<th>Live / Spawned</th><th>Pending Warp-Ins</th><th>Uptime</th>"
-    << "</tr>";
+    << "<th>Live / Spawned</th><th>Pending Warp-Ins</th><th>Wrecks</th><th>Uptime</th>"
+    << "</tr>\n";
 
     const int64 now = GetFileTimeNow();
     for (const StressFleet* pFleet : sortedFleets) {
@@ -455,6 +653,17 @@ void StressTestMgr::WriteStatusHtml() {
         for (const auto& gPair : pFleet->groups) {
             liveTotal    += static_cast<uint32>(gPair.second.entities.size());
             spawnedTotal += gPair.second.spawnedCount;
+        }
+
+        uint32 wreckCount = 0;
+        SystemBubble* pBubble = sBubbleMgr.FindBubbleByID(pFleet->bubbleID);
+        if (pBubble != nullptr) {
+            std::map<uint32, SpaceEntity*> dynMap;
+            pBubble->GetEntities(dynMap);
+            for (const auto& ePair : dynMap) {
+                if (ePair.second != nullptr && ePair.second->IsWreckSE())
+                    ++wreckCount;
+            }
         }
 
         const uint32 pendingWarps = (pFleet->pSystem != nullptr) ? pFleet->pSystem->GetPendingWarpCount() : 0;
@@ -468,50 +677,144 @@ void StressTestMgr::WriteStatusHtml() {
         << "<td>" << (pFleet->isNPC ? "NPC" : "ShipSE") << "</td>"
         << "<td>" << liveTotal << " / " << spawnedTotal << "</td>"
         << "<td>" << pendingWarps << "</td>"
+        << "<td>" << wreckCount << "</td>"
         << "<td>" << elapsedSec << "s</td>"
-        << "</tr>";
+        << "</tr>\n";
     }
-    out << "</table>";
+    out << "</table>\n";
+
+    // Live Fleet Telemetry & AI State Breakdown
+    out << "<h2>Live Fleet Telemetry (AI States, Targeting, Movement &amp; Ball::Mode)</h2>\n"
+    << "<table><tr>\n"
+    << "<th>System : Bubble</th><th>Engaged / Chasing / Idle</th><th>Locked Targets</th>"
+    << "<th>Moving / Halted</th><th>Avg Speed</th><th>BallModes (Orbit / Follow / Warp / Stop)</th>"
+    << "</tr>\n";
+
+    for (const StressFleet* pFleet : sortedFleets) {
+        uint32 aiIdle = 0, aiChasing = 0, aiEngaged = 0;
+        uint32 lockedCount = 0, movingCount = 0, haltedCount = 0;
+        uint32 modeOrbit = 0, modeFollow = 0, modeWarp = 0, modeStop = 0;
+        double totalSpeed = 0.0;
+        uint32 aliveShips = 0;
+
+        for (const auto& gPair : pFleet->groups) {
+            for (SpaceEntity* pSE : gPair.second.entities) {
+                if (pSE == nullptr || pSE->IsDead() || pSE->SysBubble() == nullptr)
+                    continue;
+
+                ++aliveShips;
+                if (pSE->TargetMgr() != nullptr && !pSE->TargetMgr()->HasNoTargets())
+                    ++lockedCount;
+
+                const MoveData* mData = pSE->GetMoveData();
+                if (mData != nullptr) {
+                    const double spd = mData->GetVelocity().Length();
+                    totalSpeed += spd;
+                    if (spd > 1.0) ++movingCount;
+                    else           ++haltedCount;
+
+                    switch (mData->GetBallMode()) {
+                        case Ball::Mode::ORBIT:  ++modeOrbit;  break;
+                        case Ball::Mode::FOLLOW: ++modeFollow; break;
+                        case Ball::Mode::WARP:   ++modeWarp;   break;
+                        case Ball::Mode::STOP:   ++modeStop;   break;
+                        default: break;
+                    }
+                }
+
+                const NPC* pNPC = pSE->GetNPCSE();
+                if (pNPC != nullptr && pNPC->GetAI() != nullptr) {
+                    switch (pNPC->GetAI()->GetState()) {
+                        case NPCAI::State::Engaged:   ++aiEngaged; break;
+                        case NPCAI::State::Chasing:
+                        case NPCAI::State::Following:
+                        case NPCAI::State::Delay:     ++aiChasing; break;
+                        case NPCAI::State::Idle:
+                        case NPCAI::State::Wandering: ++aiIdle;    break;
+                        default: break;
+                    }
+                }
+            }
+        }
+
+        const double avgSpeed = (aliveShips > 0) ? (totalSpeed / aliveShips) : 0.0;
+        out << "<tr>"
+        << "<td>" << pFleet->systemID << " : " << pFleet->bubbleID << "</td>"
+        << "<td><span class='win'>" << aiEngaged << "</span> / <span class='warn'>" << aiChasing << "</span> / " << aiIdle << "</td>"
+        << "<td>" << lockedCount << " / " << aliveShips << "</td>"
+        << "<td>" << movingCount << " / " << haltedCount << "</td>"
+        << "<td>" << avgSpeed << " m/s</td>"
+        << "<td>" << modeOrbit << " / " << modeFollow << " / " << modeWarp << " / " << modeStop << "</td>"
+        << "</tr>\n";
+    }
+    out << "</table>\n";
 
     // Faction Combat Breakdown
     out << "<h2>Faction Group Breakdown &amp; Combat Metrics</h2>"
     << "<table><tr>"
     << "<th>System : Bubble</th><th>Faction</th><th>Group Mode</th>"
     << "<th>Live / Spawned</th><th>Kills</th><th>Losses</th><th>Reinforcements</th><th>Shots</th><th>Missiles</th><th>Status</th>"
-    << "</tr>";
+    << "</tr>\n";
 
     for (const StressFleet* pFleet : sortedFleets) {
-        // Determine leading faction by highest live count in this bubble
+        // Determine leading (or tied) faction(s) by highest (kills - losses) count in this bubble
         uint32 leadFactionID = 0;
-        size_t highestLive = 0;
-        for (const auto& gPair : pFleet->groups) {
-            if (gPair.second.entities.size() > highestLive) {
-                highestLive = gPair.second.entities.size();
-                leadFactionID = gPair.first;
+        int32 highScore = INT32_MIN;
+        uint8 leaders = 0;
+        bool combat = (pFleet->mode == Mode::Combat);
+        if (combat and (pFleet->groups.size() > 1)) {
+            for (const auto& gPair : pFleet->groups) {
+                // score each faction by (kills - losses)
+                const StressGroup& group = gPair.second;
+                if (group.entities.empty() or (group.kills < 1))
+                    continue;
+
+                const int32 curScore = group.kills - group.losses;
+                // compare scores to determine 'winning' faction
+                if (curScore > highScore) {
+                    highScore = curScore;
+                    leaders = 1;
+                } else if (curScore == highScore) {
+                    ++leaders;
+                }
             }
         }
 
         for (const auto& gPair : pFleet->groups) {
-            const StressGroup& grp = gPair.second;
-            const bool isLeading = (pFleet->groups.size() > 1 && grp.factionID == leadFactionID && !grp.entities.empty());
+            const StressGroup& group = gPair.second;
+            const int32 curScore = group.kills - group.losses;
+            const bool isTop = (combat and (leaders > 0) and !group.entities.empty() and (group.kills >= 1) and (curScore == highScore));
+            const bool isTied = (isTop and (leaders > 1));
 
-            out << "<tr>"
+            out << "<tr>\n"
             << "<td>" << pFleet->systemID << " : " << pFleet->bubbleID << "</td>"
-            << "<td>" << sDataMgr.GetFactionName(grp.factionID) << "</td>"
-            << "<td>" << GetModeName(grp.mode) << "</td>"
-            << "<td>" << grp.entities.size() << " / " << grp.spawnedCount << "</td>"
-            << "<td>" << grp.kills << "</td>"
-            << "<td>" << grp.losses << "</td>"
-            << "<td>" << grp.reinforcements << "</td>"
-            << "<td>" << grp.shotsFired << "</td>"
-            << "<td>" << grp.missilesFired << "</td>"
-            << "<td class='" << (isLeading ? "win" : "") << "'>"
-            << (grp.entities.empty() ? "WIPED" : (isLeading ? "LEADING" : "ACTIVE"))
-            << "</td></tr>";
+            << "<td>" << sDataMgr.GetFactionName(group.factionID) << "</td>"
+            << "<td>" << GetModeName(group.mode) << "</td>"
+            << "<td>" << group.entities.size() << " / " << group.spawnedCount << "</td>"
+            << "<td>" << group.kills << "</td>"
+            << "<td>" << group.losses << "</td>"
+            << "<td>" << group.reinforcements << "</td>"
+            << "<td>" << group.shotsFired << "</td>"
+            << "<td>" << group.missilesFired << "</td>"
+            << "<td class='" << (isTied ? "warn" : (isTop ? "win" : "")) << "'>";
+
+            if (!combat) {
+                out << "WAITING";
+            } else if (group.entities.empty()) {
+                out << "WIPED";
+            } else if (isTied) {
+                out << "TIED (" << std::to_string(highScore) << ")";
+            } else if (isTop) {
+                out << "LEADING (" << std::to_string(highScore) << ")";
+            } else {
+                out << "ACTIVE";
+            }
+
+            out << "</td></tr>\n";
         }
     }
 
-    out << "</table></body></html>";
+    out << "</table></body></html>\n";
     out.close();
 
     std::rename(tmpPath.c_str(), finalPath.c_str());
@@ -519,13 +822,13 @@ void StressTestMgr::WriteStatusHtml() {
 
 std::string StressTestMgr::GetModeName(uint8 mode) {
     switch (mode) {
-        case 0: return "Idle";   //Idle     = 0,
-        case 1: return "Orbit";  //Orbit    = 1,
-        case 2: return "Swarm";  //Swarm    = 2,
-        case 3: return "Warp";   //Warp     = 3,
-        case 4: return "Combat"; //Combat   = 4,
-        case 5: return "Follow"; //Follow   = 5,
-        case 6: return "Random"; //Random   = 6
+        case 1:  return "Idle";   //Idle
+        case 2:  return "Orbit";  //Orbit
+        case 3:  return "Swarm";  //Swarm
+        case 4:  return "Warp";   //Warp
+        case 5:  return "Combat"; //Combat
+        case 6:  return "Follow"; //Follow
+        case 7:  return "Random"; //Random
         default: return "Invalid";
     }
 }
