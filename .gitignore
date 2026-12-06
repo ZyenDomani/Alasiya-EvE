@@ -118,7 +118,9 @@ utils/liveupdategen/patches/disabled
 utils/liveupdategen/patches/to fix
 utils/liveupdategen/patches/wip
 test/
+testing/
 rogueDrones/
 New/
 Old/
 npc/npc/
+*.new

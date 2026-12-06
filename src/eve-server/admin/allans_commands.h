@@ -78,4 +78,5 @@
           " - removes all asteroids in current system.")
  COMMAND( showpos, Acct::Role::PLAYER,
           " - returns current ship position (x,y,z).")
-
+ COMMAND( npcupdate, Acct::Role::CONTENT,
+          " - updates npc turret ids." )

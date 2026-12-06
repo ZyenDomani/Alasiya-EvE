@@ -117,9 +117,9 @@ private:
     /** Loads encode types. */
     static void LoadEncTypes();
 
-    /** True if encode types has been loaded. */
-    static bool smEncTypesLoaded;
     /** Encode type map. */
     static std::map<std::string, std::string> smEncTypes;
+    /** True if encode types has been loaded. */
+    static bool smEncTypesLoaded;
 };
 

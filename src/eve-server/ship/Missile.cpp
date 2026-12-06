@@ -160,16 +160,22 @@ void Missile::Process() {
         m_hitTimer.Disable();
         HitTarget();
     }
-    if (m_lifeTimer.Check(false))
+    if (m_lifeTimer.Check(false)) {
         EndOfLife();
-    if (!m_alive)
+    } else if (!m_alive) {
         Delete();
+    }
 
     if (sConfig.debug.UseProfiling)
         sProfiler.AddTime(Profile::Type::missile, GetProfileTime() - profileStartTime);
 }
 
 void Missile::EncodeStateData(Buffer& into) {
+    SpaceEntity* pTargetSE = m_moveData->GetTargetSE();
+    if ((pTargetSE == nullptr) or  pTargetSE->IsDead()) {
+        EndOfLife();
+        return;
+    }
     MoveData* mData = GetMoveData();
     using namespace Destiny;
     BallHeader head = BallHeader();
@@ -240,6 +246,8 @@ void Missile::MakeDamageState(DoDestinyDamageState &into) {
 
 void Missile::HitTarget() {
     SpaceEntity* pTargetSE = m_moveData->GetTargetSE();
+    if ((pTargetSE == nullptr) or  pTargetSE->IsDead())
+        return;
     // check for defender missile and blow up target missile when it hits
     if (m_self->typeID() == EVEDB::invTypes::DefenderI) {
         m_system->SendTerminalExplosion(this, pTargetSE->GetID(), m_bubble->GetID());

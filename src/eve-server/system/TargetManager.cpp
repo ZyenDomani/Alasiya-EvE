@@ -38,7 +38,7 @@
 #include "inventory/AttributeEnum.h"
 #include "npc/NPC.h"
 #include "npc/NPCAI.h"
-#include <npc/Drone.h>
+#include "npc/Drone.h"
 #include "pos/Structure.h"
 #include "pos/Tower.h"
 #include "pos/sovStructures/TCU.h"
@@ -75,17 +75,32 @@ bool TargetManager::Process() {
             case State::Idle:
             case State::Locked:{          //do nothing
             } break;
-            case State::Passive:   // this will be used with stealth modules (which, ofc, are not written yet)
+            case State::Passive: {  // this will be used with stealth modules (which, ofc, are not written yet)
+                if (itr->second->timer.Check(false)) {
+                    itr->second->timer.Disable();
+                    itr->second->state = State::Locked;
+                    _log(TARGET__TRACE, "%s(%u) has finished passively locking %s(%u)", \
+                    mySE->GetName(), mySE->GetID(), itr->first->GetName(), itr->first->GetID());
+                    TargetAdded(itr->first);
+                    m_canAttack = true;
+                    // if npc, notify ai.  for now, we are calling attack
+                    if (mySE->IsNPCSE())
+                        mySE->GetNPCSE()->GetAI()->AttackTarget(itr->first);
+                }
+            } break;
             case State::Locking: {
                 if (itr->second->timer.Check(false)) {
                     itr->second->timer.Disable();
                     itr->second->state = State::Locked;
-                    TargetAdded(itr->first);
-                    if (itr->first->TargetMgr() != nullptr)
-                        itr->first->TargetMgr()->TargetedByLocked(mySE);
-                    m_canAttack = true;
                     _log(TARGET__TRACE, "%s(%u) has finished locking %s(%u)", \
                             mySE->GetName(), mySE->GetID(), itr->first->GetName(), itr->first->GetID());
+                    if (itr->first->TargetMgr() != nullptr)
+                        itr->first->TargetMgr()->TargetedByLocked(mySE);
+                    TargetAdded(itr->first);
+                    m_canAttack = true;
+                    // if npc, notify ai.  for now, we are calling attack
+                    if (mySE->IsNPCSE())
+                        mySE->GetNPCSE()->GetAI()->AttackTarget(itr->first);
                 }
             } break;
         }
@@ -441,10 +456,11 @@ void TargetManager::TargetAdded(SpaceEntity* tSE) {
         return;
     _log(TARGET__TRACE, "%s(%u) - adding locked target %s(%u).", \
             mySE->GetName(), mySE->GetID(), tSE->GetName(), tSE->GetID());
-    if (!mySE->HasPilot())
-        return;
     // call TargetAdded() for AI (if any)
     mySE->TargetAdded(tSE);
+
+    if (!mySE->HasPilot())
+        return;
 
     PyTuple* up(nullptr);
     Notify_OnTarget te;

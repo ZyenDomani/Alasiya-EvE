@@ -40,6 +40,7 @@ jettison customs office causes segfault
 verify player's distance checks are using live data, not cached, to follow this same logic;
         may have to write method for targmgr to accomplish this unless something better comes up
 
+player loggin into existing station does not have hangar loaded
 
 (u)int8 types use null ('\000') in place of 0
   this causes problems with c-style strings, which i use extensively in saving thru stringstream and it's insertion op (<<)

@@ -1134,9 +1134,6 @@ void SystemManager::RemoveItemFromInventory(InventoryItemRef iRef) {
         _log(ITEM__TRACE, "%s(%u): Removed from system manager for %s(%u)", \
                 iRef->name(), iRef->itemID(), m_data.name.c_str(), m_data.systemID);
         m_entities.erase(itr);
-    } else {
-        _log(ITEM__WARNING, "%s(%u): Called RemoveEntity(), but they weren\'t found in system manager for %s(%u)", \
-                iRef->name(), iRef->itemID(), m_data.name.c_str(), m_data.systemID);
     }
 
     m_solarSystemRef->RemoveItemFromInventory( iRef );
@@ -1828,7 +1825,7 @@ void SystemManager::SendTerminalExplosion(SpaceEntity* mySE, uint32 shipID, uint
     du.bubbleID = bubbleID;
     du.ballIsGlobal = isGlobal;
     PyTuple* up = du.Encode();
-    SendSingleEvent(mySE, &up);
+    SendSingleUpdate(mySE, &up);
 }
 
 // TODO:  FIXME:  update these two SendGFX* to use se and movedata as needed

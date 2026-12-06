@@ -82,29 +82,30 @@ public:
     virtual ~NPC();
 
     /* class type pointer querys. */
-    const char*         GetSEType()             { return "NPC SE"; }
-    NPC*        GetNPCSE()                      { return this; }
+    virtual const char* GetSEType()             { return "NPC SE"; }
+    virtual NPC*        GetNPCSE()                      { return this; }
     /* class type tests. */
-    bool        IsNPCSE()                       { return true; }
+    virtual bool        IsNPCSE()                       { return true; }
 
     /* SpaceEntity interface */
-    void        Process();
-    void        EncodeStateData(Buffer& into);
+    virtual void        Process();
+    virtual void        EncodeStateData(Buffer& into);
+    virtual PyDict*     MakeSlimItem();
 
     /* functions default to base class and overridden as needed */
-    void        Killed(Damage &fatal_blow);
-    bool        Load();  // sets npc resists and inits destiny vars
+    virtual void        Killed(Damage &fatal_blow);
+    virtual bool        Load();  // sets npc resists and inits destiny vars
 
     /* functions for npc/drone AI and player reporting */
-    void        ReportDamage(uint8 type=0, SpaceEntity* pSourceSE=nullptr)
+    virtual void        ReportDamage(uint8 type=0, SpaceEntity* pSourceSE=nullptr)
                                                         { m_AI->ReportDamage(type, pSourceSE); }
     // tell AI a missile has been launched at us.  allows defender missile code
-    void     MissileLaunched(Missile* pMissile) { m_AI->MissileLaunched(pMissile); }
-    void    TargetLost(SpaceEntity* pTargetSE) { m_AI->TargetLost(pTargetSE); }
-    void   TargetAdded(SpaceEntity* pTargetSE) { /* do nothing here */ }
+    virtual void     MissileLaunched(Missile* pMissile) { m_AI->MissileLaunched(pMissile); }
+    virtual void    TargetLost(SpaceEntity* pTargetSE) { m_AI->TargetLost(pTargetSE); }
+    virtual void   TargetAdded(SpaceEntity* pTargetSE) { /* do nothing here */ }
     // this is call to inform us of yellowbox
-    void   TargetedAdd(SpaceEntity* pTargetSE) { m_AI->Targeted(pTargetSE); }
-    void  TargetedLost(SpaceEntity* pTargetSE) { /* do nothing here */ }
+    virtual void   TargetedAdd(SpaceEntity* pTargetSE) { m_AI->Targeted(pTargetSE); }
+    virtual void  TargetedLost(SpaceEntity* pTargetSE) { /* do nothing here */ }
 
 
     /* specific functions handled here. */
@@ -150,8 +151,6 @@ private:
     Squad*              m_squad;
     SpawnMgr*           m_spawnMgr;
 
-    uint32              m_orbitingID;
-    uint8               m_moduleCount;
     uint8               m_rank;
     bool                m_hauler;
 };

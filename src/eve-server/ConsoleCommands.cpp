@@ -302,10 +302,6 @@ bool ConsoleCommand::Process() {
             } else if (strncmp(buf, "y", 1) == 0) {
                 sLog.Green("  Alasiya's EvEMu", "Unloading all Solar Systems:");
                 sEntityMgr.UnloadAll();
-            } else if (strncmp(buf, "w", 1) == 0) {
-                sLog.Green("  Alasiya's EvEMu", "WarpTest in progress:");
-                testing t;
-                t.WarpTest(0);
             } else if (strncmp(buf, "1", 1) == 0) {
                 sLog.Green("  Alasiya's EvEMu", "wget test:");
                 testing t;
@@ -318,22 +314,6 @@ bool ConsoleCommand::Process() {
                 sLog.Green("  Alasiya's EvEMu", "UpdateDungeons()");
                 testing t;
                 t.UpdateDungeons();
-            } else if (strncmp(buf, "4", 1) == 0) {
-                sLog.Green("  Alasiya's EvEMu", "60* TurnTest in progress:");
-                testing t;
-                t.TurnTest(4);
-            } else if (strncmp(buf, "5", 1) == 0) {
-                sLog.Green("  Alasiya's EvEMu", "90* TurnTest in progress:");
-                testing t;
-                t.TurnTest(5);
-            } else if (strncmp(buf, "6", 1) == 0) {
-                sLog.Green("  Alasiya's EvEMu", "135* TurnTest in progress:");
-                testing t;
-                t.TurnTest(6);
-            } else if (strncmp(buf, "7", 1) == 0) {
-                sLog.Green("  Alasiya's EvEMu", "WarpTest in progress:");
-                testing t;
-                t.WarpTest(7);
             } else if (strncmp(buf, "8", 1) == 0) {
                 sLog.Green("  Alasiya's EvEMu", "RunDroneAttribs in progress:");
                 testing t;
@@ -400,19 +380,7 @@ void ConsoleCommand::Test()
     double start = GetTimeMSeconds();
 
     testing t;
-    t.GetSkills();
-
-    //t.CharAttribTest();
-
-    //sMktMgr.GetCruPrices();
-    //sLog.Blue("       MktPricing", "Base material Prices Updated");
-
-    //sMktMgr.SetBasePrice();
-
-    // execute code to begin filling missing data in mission db.
-    //  first step:  get courier missionIDs
-    //sMissionDataMgr.UpdateMissionData();
-    //MarketDB::UpdateHistory();
+    //t.RunNpcTurretUpdate();
 
     sLog.Magenta("CC::Test()", "test code processed in %.3fms", (GetTimeMSeconds() - start));
 }

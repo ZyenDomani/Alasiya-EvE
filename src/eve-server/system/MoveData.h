@@ -139,6 +139,8 @@ public:
     inline void         SetUSF(float set)               { userSpeedFraction = set; }
     inline void         SetASF(float set)               { activeSpeedFraction = set; }
 
+    inline bool         SkipTic()                       { return skipTic; }
+
     void                SetTrollData(MoveData* parentData);  // as stated.
 
     void                SetAgilityInertia();

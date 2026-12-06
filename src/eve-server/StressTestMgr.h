@@ -36,10 +36,10 @@
  */
 
 static const uint32 kBattleFactions[] = {
-    Faction::Caldari,      Faction::Minmatar,   Faction::Amarr,
-    Faction::Gallente,     Faction::Guristas,   Faction::Angel,
-    Faction::Sanshas,      Faction::Serpentis,  Faction::RogueDrone,
-    Faction::Sleeper,      Faction::BloodRaider
+    Faction::Guristas,     Faction::Angel,
+    Faction::Sanshas,      Faction::Serpentis,
+    Faction::Sleeper,      Faction::BloodRaider,
+    Faction::RogueDrone
 };
 
 class SpaceEntity;
@@ -90,7 +90,7 @@ public:
     };
 
     // default c'tor
-    StressTestMgr() =default;
+    StressTestMgr();
     // copy c'tor
     StressTestMgr(const StressTestMgr& oth) =delete;
     // move c'tor

@@ -27,6 +27,9 @@
 #include "system/SystemBubble.h"
 #include "system/SystemManager.h"
 
+StressTestMgr::StressTestMgr() {
+    WriteStatusHtml();
+}
 
 StressTestMgr::~StressTestMgr() {
     m_fleets.clear();
@@ -63,7 +66,7 @@ void StressTestMgr::Process() {
                     vec.pop_back();
 
                     if (fleet.reinforce && fleet.pSystem != nullptr) {
-                        // Spawn a random replacement rat for this faction warping onto grid
+                        // Spawn a random replacement rat for this faction and warp onto grid
                         SpawnReinforcement(fleet, gPair.second, itr->first);
                     }
                 } else {
@@ -209,7 +212,7 @@ NPC* StressTestMgr::SpawnNPC(SystemManager* pSystem, SystemBubble* pBubble, cons
         return nullptr;
     }
 
-    if (warpIn && pBubble != nullptr) {
+    if (warpIn and (pBubble != nullptr)) {
         if (!pNPC->WarpTo(pBubble, spawnPt, (MakeRandomInt(-5, 10) * 1000))) {
             SafeDelete(pNPC);
             return nullptr;

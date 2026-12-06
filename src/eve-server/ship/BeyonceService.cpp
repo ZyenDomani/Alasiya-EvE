@@ -141,8 +141,10 @@ PyBoundObject* BeyonceService::CreateBoundObject(Client* pClient, const PyRep* b
 
 PyResult BeyonceService::Handle_GetFormations(PyCallArgs &call) {
     // this is only called when player enters new system and calls to bind new beyonce
-    if (!call.client->IsSetStateSent())
-        call.client->CheckBallparkTimer();
+    if (!call.client->IsSetStateSent()) {
+        if (call.client->GetShipSE() != nullptr)
+            call.client->GetShipSE()->SystemMgr()->SendBallPark(call.client->GetShipSE());
+    }
 
     return sDataMgr.GetFormations();
 }

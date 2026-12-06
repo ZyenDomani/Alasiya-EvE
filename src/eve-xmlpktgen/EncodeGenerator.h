@@ -85,7 +85,8 @@ protected:
     bool ProcessSubStructInline( const TiXmlElement* field );
 
 private:
-    uint32 mItemNumber;
-    std::stack<std::string> mVariableStack;
     const char* mName;
+    std::stack<std::string> mVariableStack;
+    uint32 mItemNumber;
 };
+

@@ -1319,6 +1319,12 @@ PyResult Command_showpos(Client* pClient, CommandDB* db, PyServiceMgr* services,
     return new PyString(reply);
 }
 
+PyResult Command_npcupdate(Client* pClient, CommandDB* db, PyServiceMgr* services, const Seperator& args)
+{
+    testing::RunNpcTurretUpdate(pClient, services);
+    return new PyString("npcs updated.");
+}
+
 
 
 /* groove's new command.....

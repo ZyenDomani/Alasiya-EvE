@@ -537,7 +537,7 @@ void BallPark::InitWarp(MoveData* mData) {
     mData->targetSE = nullptr;
 
     // send warp gfx
-    if (pSE->SysBubble()->HasPlayers())
+    if ((pSE->SysBubble() != nullptr) and pSE->SysBubble()->HasPlayers())
         pSE->SystemMgr()->SendGFX10(pSE, "effects.Warping");
 
     //TODO:  determine if this ship has assigned drones in space and call drone:shipwarping
@@ -727,7 +727,7 @@ void BallPark::BeginMovement(MoveData* mData) {
     SpaceEntity* pSE = mData->mySE;
     // common movement for all types
     if (!mData->sentUpdates
-    and (pSE->HasPilot() or pSE->SysBubble()->HasPlayers())) {
+    and (pSE->HasPilot() or (pSE->SysBubble() != nullptr) and pSE->SysBubble()->HasPlayers())) {
         // error fix for setting ship movement variables before ship is in bubble (cannot BubbleCast)
         std::vector<PyTuple*> updates;
         SetBallAgility sba;
@@ -888,7 +888,7 @@ void BallPark::WarpTo(MoveData* mData, bool autoPilot) {
     }
 
     // if no players in bubble, this isnt needed...
-    if (mySE->SysBubble()->HasPlayers()) {
+    if ((mySE->SysBubble() != nullptr) and mySE->SysBubble()->HasPlayers()) {
        // std::vector<PyTuple*> up;
         // send warp update
         CmdWarpTo wt;
@@ -963,7 +963,7 @@ void BallPark::SetSpeedFraction(MoveData* mData, float fraction) {
 
     mData->userSpeedFraction = fraction;
 
-    if (pSE->HasPilot() or pSE->SysBubble()->HasPlayers()) {
+    if (pSE->HasPilot() or (pSE->SysBubble() != nullptr) and pSE->SysBubble()->HasPlayers()) {
         std::vector<PyTuple*> updates;
         CmdSetSpeedFraction ssf;
             ssf.entityID = pSE->GetID();

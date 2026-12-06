@@ -1105,7 +1105,7 @@ uint16 StaticDataMgr::GetRandRatType(uint8 sClass, uint16 groupID) {
     std::vector< uint16 > typeVec;
     auto range = m_npcTypes.equal_range(sClass);
     for (auto it = range.first; it != range.second; ++it) {
-        for (auto &cur : it->second)
+        for (auto& cur : it->second)
             if (cur.first == groupID) {
                 for (auto &tCur : cur.second)
                     typeVec.push_back(tCur);
@@ -1119,7 +1119,20 @@ uint16 StaticDataMgr::GetRandRatType(uint8 sClass, uint16 groupID) {
     return 0;
 }
 
-bool StaticDataMgr::GetNPCTypes(uint16 groupID, std::vector< uint16 >& typeVec) {
+void StaticDataMgr::GetAllFactionRats(uint32 factionID, std::vector<uint16>& typeIDs) {
+    DBQueryResult res;
+    DBResultRow row;
+    // get all groupIDs for given faction
+    auto range = m_npcGroups.equal_range(factionID); // id/[sclass/groupid]
+    for (auto it = range.first; it != range.second; ++it) {
+        // get typeids for groups
+        sDatabase.RunQuery(res, "SELECT typeID FROM invTypes WHERE groupID = %u", it->second.groupID);
+        while (res.GetRow(row))
+            typeIDs.push_back(row.GetInt16(0));
+    }
+}
+
+bool StaticDataMgr::GetNPCTypes(uint16 groupID, std::vector<uint16>& typeVec) {
     /*  this is now invalid.....
      auto range = m_npcTypes.equal_range(groupID);
     for (auto it = range.first; it != range.second; ++it)
@@ -2899,7 +2912,7 @@ uint16 StaticDataMgr::GetHaulerTypeID(uint32 faction, uint8 level) {
 }
 
 uint32 StaticDataMgr::GetRandomRatFactionID() {
-    switch (MakeRandomUInt(0, 8)) {
+    switch (MakeRandomUInt(0, 6)) {
         // factionNoFaction     = 0,
         // factionCaldari       = 500001,
         // factionMinmatar      = 500002,
@@ -2917,11 +2930,11 @@ uint32 StaticDataMgr::GetRandomRatFactionID() {
         // factionORE           = 500014,
         // factionThukker       = 500015,
         // factionSistersOfEVE  = 500016,
-        case 4: return Faction::Society; //        = 500017,      // SoCT
-        case 5: return Faction::MordusLegion; //   = 500018,
-        case 6: return Faction::Sanshas; //        = 500019,      // Caldari + Amarr
-        case 7: return Faction::Serpentis; //      = 500020,      // Minmatar + Gallente (depends on skill order)
-        case 8: return Faction::Unknown; //        = 500021,      // this is rogue drone faction  (took me long enough...20Sep25)
+        //case 4: return Faction::Society; //        = 500017,      // SoCT
+        //case 5: return Faction::MordusLegion; //   = 500018,
+        case 4: return Faction::Sanshas; //        = 500019,      // Caldari + Amarr
+        case 5: return Faction::Serpentis; //      = 500020,      // Minmatar + Gallente (depends on skill order)
+        case 6: return Faction::Unknown; //        = 500021,      // this is rogue drone faction  (took me long enough...20Sep25)
        // case 0: return "factionSleeper"; //        = 500022
         default: return Faction::Sanshas;
     }

@@ -956,3 +956,38 @@ Client Network    32k times.    Hi:    7730.00us        Lo:    2.000us          
        Concord   Disabled.
 Civilian Ships      0 times.    Hi:       0.00us        Lo:    0.000us          Avg:     0.00us
  Profile Times Compiled in 510.00us
+
+running battle with 6 fleets of 50 ships
+14:16:54 G   Alasiya's EvEMu: Server Profile:
+14:16:54 W     Current Stamp:  3064
+14:16:54 W     Server UpTime:  34m24s
+14:16:54 W       Connections:  1 Current Clients Online.
+14:16:54 W       Connections:  1 Clients Connected since startup.
+14:16:54 G    Server Profile:  Current Process Profile times for this run:
+                Process Loop Calls
+    EntMgr Tic   2064 times.    Hi:  197223.13us        Lo:    4.680us          Avg:  7107.36us
+Client Network    487 times.    Hi:   10538.12us        Lo:    2.952us          Avg:    28.52us
+     SystemMgr    487 times.    Hi:  195088.26us        Lo:   21.273us          Avg: 28253.10us
+       Bubbles   2064 times.    Hi:     881.35us        Lo:    0.653us          Avg:     2.72us
+      BallPark    73k times.    Hi:     205.52us        Lo:    0.355us          Avg:     3.20us
+           NPC   120k times.    Hi:  174215.13us        Lo:    0.142us          Avg:    70.45us
+       Modules    487 times.    Hi:     100.77us        Lo:   13.107us          Avg:    33.56us
+          Ship     85 times.    Hi:      11.82us        Lo:    5.078us          Avg:     6.83us
+    TargetProc   221k times.    Hi:  202775.69us        Lo:    0.250us          Avg:    14.00us
+       Missile    50k times.    Hi:  118463.65us        Lo:    0.150us          Avg:    92.64us
+        Damage    30k times.    Hi:  174183.46us        Lo:    0.402us          Avg:    97.05us
+        Spawns    487 times.    Hi:       0.92us        Lo:    0.215us          Avg:     0.38us
+    Collisions   Disabled.
+        Drones      0 times.    Hi:       0.00us        Lo:    0.000us          Avg:     0.00us
+                Periodic Calls
+  Item Loading     35 times.    Hi:  314107.62us        Lo:  330.570us          Avg: 19761.41us
+  Client Calls     83 times.    Hi:  533260.67us        Lo:   96.278us          Avg: 10126.54us
+            DB    27k times.    Hi:  172561.93us        Lo:   61.659us          Avg:   237.25us
+ Parse Effects   3438 times.    Hi:      67.56us        Lo:    0.177us          Avg:     3.78us
+ Apply Effects     39 times.    Hi:    3875.58us        Lo:    0.542us          Avg:   121.45us
+          Loot      0 times.    Hi:       0.00us        Lo:    0.000us          Avg:     0.00us
+       Salvage      0 times.    Hi:       0.00us        Lo:    0.000us          Avg:     0.00us
+        Colony      0 times.    Hi:       0.00us        Lo:    0.000us          Avg:     0.00us
+       Concord   Disabled.
+Civilian Ships      0 times.    Hi:       0.00us        Lo:    0.000us          Avg:     0.00us
+ Profile Times Compiled in 805.00us

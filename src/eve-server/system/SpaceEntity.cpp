@@ -92,7 +92,7 @@ void SpaceEntity::MakeDamageState(DoDestinyDamageState &into) {
 
 PyDict* SpaceEntity::MakeSlimItem() {
     _log(SE__SLIMITEM, "MakeSlimItem for SE %s(%u)", GetName(), m_self->itemID());
-    PyDict *slim = new PyDict();
+    PyDict* slim = new PyDict();
         slim->SetItemString("typeID",       new PyInt(m_self->typeID()));
         slim->SetItemString("ownerID",      new PyInt(m_ownerID));
         slim->SetItemString("itemID",       new PyLong(m_self->itemID()));
@@ -156,7 +156,7 @@ void SpaceEntity::SendDamageStateChanged() {  //working 24Apr15
      OnDamageStateChange dmgChange;
         dmgChange.entityID = m_self->itemID();
         dmgChange.state = dmgState.Encode();
-    PyTuple *up = dmgChange.Encode();
+    PyTuple* up = dmgChange.Encode();
     if (m_targMgr != nullptr)
         m_targMgr->QueueUpdate(&up);
     PySafeDecRef(up);
@@ -301,7 +301,7 @@ bool StaticSpaceEntity::LoadExtras() {
 
 PyDict* StaticSpaceEntity::MakeSlimItem() {
     _log(SE__SLIMITEM, "MakeSlimItem for SSE %s(%u)", GetName(), m_self->itemID());
-    PyDict *slim = new PyDict();
+    PyDict* slim = new PyDict();
         slim->SetItemString("itemID",       new PyLong(m_self->itemID()));
         slim->SetItemString("typeID",       new PyInt(m_self->typeID()));
         slim->SetItemString("name",         new PyString(m_self->itemName()));
@@ -375,7 +375,7 @@ PyDict* StargateSE::MakeSlimItem() {
         rotation->SetItem(0, new PyFloat(0));
         rotation->SetItem(1, new PyFloat(0));
         rotation->SetItem(2, new PyFloat(0));*/
-    PyDict *slim = new PyDict();
+    PyDict* slim = new PyDict();
         //slim->SetItemString("dunRotation", rotation);
         slim->SetItemString("typeID",       new PyInt(m_self->typeID()));
         /** @todo (allan) make function to lookup controlling faction id for this */
@@ -438,7 +438,7 @@ PyDict* FieldSpaceEntity::MakeSlimItem() {
 }
 
 
-FieldSE::FieldSE(InventoryItemRef self, PyServiceMgr &services, SystemManager *system, const FactionData& data)
+FieldSE::FieldSE(InventoryItemRef self, PyServiceMgr &services, SystemManager* system, const FactionData& data)
 : FieldSpaceEntity(self, services, system)
 {
     m_warID = data.factionID;
@@ -480,12 +480,12 @@ void FieldSE::EncodeStateData(Buffer& into)
     _log(SE__DESTINY, "FSE::EncodeStateData(): %s - id:%lli, mode:%u, flags:0x%X", GetName(), head.entityID, head.mode, head.flags);
 }
 
-PyDict *FieldSE::MakeSlimItem()
+PyDict* FieldSE::MakeSlimItem()
 {
     return SpaceEntity::MakeSlimItem();
 }
 
-CynoSE::CynoSE(InventoryItemRef self, PyServiceMgr &services, SystemManager *system, const FactionData& data)
+CynoSE::CynoSE(InventoryItemRef self, PyServiceMgr &services, SystemManager* system, const FactionData& data)
 : FieldSpaceEntity(self, services, system)
 {
     m_warID = data.factionID;
@@ -502,7 +502,7 @@ m_data(data)
 
 PyDict* DungeonEditSE::MakeSlimItem() {
     _log(SE__SLIMITEM, "MakeSlimItem for DungeonEditSE %s(%u)", GetName(), m_self->itemID());
-    PyDict *slim = new PyDict();
+    PyDict* slim = new PyDict();
     slim->SetItemString("itemID", new PyLong(m_self->itemID()));
     slim->SetItemString("typeID", new PyInt(m_self->typeID()));
     slim->SetItemString("groupID", new PyInt(m_self->groupID()));
@@ -526,7 +526,7 @@ m_keyType(0)
 
 PyDict* ItemSpaceEntity::MakeSlimItem() {
     _log(SE__SLIMITEM, "MakeSlimItem for ISE %s(%u)", GetName(), m_self->itemID());
-    PyDict *slim = new PyDict();
+    PyDict* slim = new PyDict();
         slim->SetItemString("itemID",       new PyLong(m_self->itemID()));
         slim->SetItemString("typeID",       new PyInt(m_self->typeID()));
         slim->SetItemString("ownerID",      new PyInt(m_ownerID));
@@ -649,7 +649,7 @@ void ObjectSpaceEntity::EncodeStateData(Buffer& into)
 
 PyDict* ObjectSpaceEntity::MakeSlimItem() {
     _log(SE__SLIMITEM, "MakeSlimItem for OSE %s(%u)", GetName(), m_self->itemID());
-    PyDict *slim = new PyDict();
+    PyDict* slim = new PyDict();
         slim->SetItemString("itemID",           new PyLong(m_self->itemID()));
         slim->SetItemString("typeID",           new PyInt(GetTypeID()));
         slim->SetItemString("ownerID",          new PyInt(m_ownerID));
@@ -682,7 +682,7 @@ void ObjectSpaceEntity::UpdateDamage()
      OnDamageStateChange dmgChange;
         dmgChange.entityID = m_self->itemID();
         dmgChange.state = dmgState.Encode();
-    PyTuple *up = dmgChange.Encode();
+    PyTuple* up = dmgChange.Encode();
     //source->QueueDestinyUpdate(&up);
     PyDecRef(up);
 }
@@ -701,7 +701,7 @@ void ObjectSpaceEntity::Killed(Damage &fatal_blow)
     }
 }
 
-DeployableSE::DeployableSE(InventoryItemRef self, PyServiceMgr &services, SystemManager *system, const FactionData& data)
+DeployableSE::DeployableSE(InventoryItemRef self, PyServiceMgr &services, SystemManager* system, const FactionData& data)
 : ObjectSpaceEntity(self, services, system)
 {
     m_warID = data.factionID;
@@ -733,22 +733,17 @@ DynamicSpaceEntity::~DynamicSpaceEntity()
     SafeDelete(m_targMgr);
 }
 
-PyDict *DynamicSpaceEntity::MakeSlimItem() {
-    if (IsNPCSE())
-        return SpaceEntity::MakeSlimItem();
-
+PyDict* DynamicSpaceEntity::MakeSlimItem() {
     _log(SE__SLIMITEM, "MakeSlimItem for DSE %s(%u)", GetName(), m_self->itemID());
-    PyDict *slim = new PyDict();
+    PyDict* slim = new PyDict();
         slim->SetItemString("itemID",           new PyLong(m_self->itemID()));
         slim->SetItemString("typeID",           new PyInt(m_self->typeID()));
         slim->SetItemString("ownerID",          new PyInt(m_ownerID));
-        //slim->SetItemString("categoryID",       new PyInt(m_self->categoryID()));
-        //slim->SetItemString("groupID",          new PyInt(m_self->groupID()));
         slim->SetItemString("name",             new PyString(m_self->itemName()));
         slim->SetItemString("corpID",           IsCorpID(m_corpID) ? new PyInt(m_corpID) : PyStatic.NewNone());
         slim->SetItemString("allianceID",       IsAllianceID(m_allyID) ? new PyInt(m_allyID) : PyStatic.NewNone());
         slim->SetItemString("warFactionID",     IsFactionID(m_warID) ? new PyInt(m_warID) : PyStatic.NewNone());
-    return (slim);
+    return slim;
 }
 
 void DynamicSpaceEntity::EncodeStateData(Buffer& into)
@@ -828,7 +823,7 @@ void DynamicSpaceEntity::UpdateDamage()
      OnDamageStateChange dmgChange;
         dmgChange.entityID = m_self->itemID();
         dmgChange.state = dmgState.Encode();
-    PyTuple *up = dmgChange.Encode();
+    PyTuple* up = dmgChange.Encode();
     //source->QueueDestinyUpdate(&up);
     m_bubble->BubblecastUpdate(&up, "SE Damage Update");
     PyDecRef(up);

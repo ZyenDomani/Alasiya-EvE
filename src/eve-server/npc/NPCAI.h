@@ -38,12 +38,24 @@ public:
     };
 
     struct ModuleSlot {
+	// this is for modules and turrets.  missiles are separate (not here)
         ModuleSlot(uint16 typeID, uint16 chargeID=0) : cycleTimer(0) { moduleTypeID = typeID; chargeTypeID = chargeID; }
+
+        void Reset() {
+            active          = false;
+            targetSE        = nullptr;
+            startTime       = 0;
+            appliedModifier = 0.0f;
+            cycleTimer.Disable();
+        }
+
         SpaceEntity*    targetSE        = nullptr;
         int64           startTime       = 0;
         Timer           cycleTimer;
         int32           durationMs      = 5000;
-        float           appliedModifier = 0.0f;
+        float 	        range           = 0.0f;
+        float           modifier        = 0.0f;
+        float 		appliedModifier = 0.0f;
         uint16          moduleTypeID    = 0;
         uint16          chargeTypeID    = 0;
         bool            active          = false;
@@ -60,12 +72,12 @@ public:
     virtual void        Init();
     virtual void        Process();
 
+    virtual void        ShipArrived(Client* pClient);
     virtual void        Target(SpaceEntity* pTargetSE);
     virtual void        Targeted(SpaceEntity* pSE);
     virtual void        TargetLost(SpaceEntity* pSE);
     virtual void        TargetWarping(SpaceEntity* pSE);
     virtual void        ReportDamage(uint8 type = 0, SpaceEntity* pSourceSE = nullptr);
-    virtual void        ShipArrived(Client* pClient);
 
     void                DisableRepTimers(bool shield = true, bool armor = true);
 
@@ -87,12 +99,20 @@ public:
     void                LaunchMissile(uint16 typeID, SpaceEntity* pTargetSE);
     void                MissileLaunched(Missile* pMissile);
 
+    // this is only for turrets
+    void                AttackTarget(SpaceEntity* pTargetSE);
+    int64               GetModuleID(uint16 gfxID);
+    PyList*             GetModuleList();
+
     /* StressTestMgr hooks */
     bool                IsStress() const                { return (m_stress > 0); }
     uint8               GetStressMode() const           { return m_stress; }
     void                SetStress(uint8 set);
     void                SetMode(uint8 mode, SpaceEntity* pTargetSE = nullptr);
     void                SetRandom();
+
+    uint16      GetTurretID()                   { return m_turretID; }
+    uint16      GetFxID()                       { return m_fxID; }
 
 protected:
     /* Overridable state-machine hooks for RatAI / SwarmAI / SentryAI / ConcordAI / SleeperAI */
@@ -121,11 +141,7 @@ protected:
     // actively fighting (in orbit).  range 2  use m_orbitSpeed.
     virtual void        SetEngaged(SpaceEntity* pTargetSE);
     // only for using lasers
-    virtual void        ShootTarget();
-    // only for modules (not pewpew or missiles)
-    void                EffectTarget();
-
-    virtual void        UseModule();
+    virtual void        ShootTarget(SpaceEntity* pTargetSE);
 
     void                ProcessTackle(uint16 fxID, ModuleSlot& slot);
     void                ProcessRemoteRepair(uint16 fxID, ModuleSlot& slot);
@@ -134,27 +150,32 @@ protected:
     bool                isValidTarget();
 
     void                ClearAllTimers();
-    void                SetActionTimers();
-    void                SetAttackTimers();
-    void                ClearAttackTimers();
 
     uint16              GetTargetingTime() const;
     const char*         GetStateName(int8 stateID) const;
     const char*         GetSizeName() const;
 
     /* Advanced AI helpers */
-    void                SwitchTarget();
     void                Guard(SpaceEntity* pTargetSE);
     void                Assist(SpaceEntity* pTargetSE);
+    void                SwitchTarget();
+    // next 4 are incomplete
     SpaceEntity*        FindSecondaryTarget();
     float               AggroModifiers(SpaceEntity* pTargetSE);
     SpaceEntity*        EvaluateThreats();
     void                ExecuteCombatMovement(SpaceEntity* pPlayerTarget);
 
+    bool                HasTurret();
+
+    // this is for non-turret modules
+    void                ActivateSlot(uint16 fxID, SpaceEntity* pTargetSE=nullptr);
+    // this cancels ALL slots
+    void                DeactivateSlot(uint16 fxID);
+
 protected:
     NPC*                myNPC;
-    SpaceEntity*        m_actionTarget;
     SpaceEntity*        m_attackTarget;
+    SpaceEntity*        m_missileTarget;
     InventoryItemRef    m_self;
 
     std::vector<TypeEffects> m_effectMap;
@@ -162,8 +183,6 @@ protected:
 
     Vector3d            m_homePoint;
 
-    int64               m_attackTime;
-    int64               m_actionTime;
     int64               m_chaseTimeEnd;
 
     // ranges
@@ -183,25 +202,17 @@ protected:
      * 1 (Orbit Floor)
      *        AttrEntityFlyRange (clamped <= optimal) AttrEntityFlyRange (clamped <= maxMissileRange * 0.80)  Orbits at comfortable standoff (10–25+ km) firing missiles.
      */
-
-    int32               m_actionSpeed;
     int32               m_attackSpeed;
-    int32               m_armorRepairDuration;
-    int32               m_shieldBoosterDuration;
+    int32               m_chaseDelayMs;
     int32               m_attackDelayMin;
     int32               m_attackDelayMax;
-    int32               m_missileLaunchSpeed;
-    int32               m_chaseDelayMs;
     int32               m_chaseDurationMs;
+    int32               m_missileLaunchSpeed;
 
-    Timer               m_actionTimer;                  // action timer - module use, not lazors
-    Timer               m_attackTimer;                  // main attack (lazer, tackle, ewar, etc)
-    Timer               m_missileTimer;                 // missile attack
-    Timer               m_shieldBoosterTimer;           // sebo
-    Timer               m_armorRepairTimer;             // repper
-    Timer               m_beginFindTarget;              // main targeting timer (used as delay after warp-in)
+    Timer               m_missileTimer;                 // missile attack - separate from turrets and modules
     Timer               m_warpOutTimer;                 // as stated
     Timer               m_retargetTimer;                // comfort breaker (allow npcs to change targets)
+    Timer               m_findTargetTimer;              // main targeting timer (used as delay after warp-in)
 
     float               m_sigRadModifier;
     float               m_switchTargChance;
@@ -213,19 +224,56 @@ protected:
     float               m_chaseDelayChance;
     float               m_chaseDurationChance;
 
+    uint16              m_fxID;
+    uint16              m_turretID;
+
     uint16              m_size;
-    uint16              m_effectID;
+    uint16              m_armorFxID;
+    uint16              m_shieldFxID;
     uint16              m_maxSpeed;                     // mwd speed
     uint16              m_cruiseSpeed;                  // normal and orbit speed
-    uint16              m_chargeID;
-    uint16              m_turretID;
     uint16              m_missileID;
 
     int8                m_state;
     int8                m_maxLockedTargets;
-    uint8               m_stress;
+    uint8               m_stress;                       // if stresstest fleet, this also holds modeID
 
+    // advanced ai - not used yet
     bool                m_useSigRadius;
     bool                m_useSecondTarget;
     bool                m_useTargSwitching;
 };
+
+
+/*
+        switch (effect.effectID) {
+            // Self & Remote Repairs
+            case EvE::GFXID::shieldBoosting:  {            } break;
+            case EvE::GFXID::NPCRemoteShieldBoost: {           } break;
+            case EvE::GFXID::entityShieldBoostingSmall: {            } break;
+            case EvE::GFXID::entityShieldBoostingMedium: {           } break;
+            case EvE::GFXID::entityShieldBoostingLarge: {            } break;
+            case EvE::GFXID::remoteHullRepair: {            } break;
+            case EvE::GFXID::armorRepair: {           } break;
+            case EvE::GFXID::targetArmorRepair:
+            case EvE::GFXID::NPCRemoteArmorRepair:  {            } break;
+            case EvE::GFXID::entityArmorRepairingSmall: {            } break;
+            case EvE::GFXID::entityArmorRepairingMedium: {            } break;
+            case EvE::GFXID::entityArmorRepairingLarge: {            } break;
+            // Tackle & EWAR (offensive)
+            case EvE::GFXID::warpScramble: {            } break;
+            case EvE::GFXID::concordWarpScramble:
+            case EvE::GFXID::modifyTargetSpeed:
+            case EvE::GFXID::modifyTargetSpeed2:
+            case EvE::GFXID::concordModifyTargetSpeed:            } break;
+            // ECM / Damp / Tracking Disruption / Neut
+            case EvE::GFXID::entitySensorDampen: {             } break;
+            case EvE::GFXID::entityTrackingDisrupt: {             } break;
+            case EvE::GFXID::entityCapacitorDrain: {              } break;
+	        case EvE::GFXID::ewTargetPaint: {           } break;
+            case EvE::GFXID::remoteEcmBurst: { } break;
+            case EvE::GFXID::targetAttack:
+            case EvE::GFXID::projectileFired:
+        }
+
+    */

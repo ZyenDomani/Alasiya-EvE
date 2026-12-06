@@ -180,7 +180,7 @@ void MoveData::UpdateShipVariables() {
         maxSpeed = sRef->GetAttribute(AttrEntityCruiseSpeed).get_float();
     } else {
         if (!mySE->IsShipSE())
-            sLog.Warning("MoveData::UpdateShipVariables", "%s(%u) is !npc and has no AttrMaxVelocity.", \
+            sLog.Warning("MoveData::UpdateShipVariables", "%s(%u) is !shipSE and has no AttrMaxVelocity.", \
                 mySE->GetName(), mySE->GetTypeID());
         maxSpeed = 150.0f;
     }

@@ -50,9 +50,7 @@ NPC::NPC(InventoryItemRef self, PyServiceMgr& services, SystemManager* system, c
 m_AI(new NPCAI(this)),
 m_squad(nullptr),
 m_spawnMgr(spawnMgr),
-m_orbitingID(0),
 m_rank(Rank::None),
-m_moduleCount(0),
 m_hauler(false)
 {
     m_allyID = data.allianceID;
@@ -71,14 +69,8 @@ m_hauler(false)
     m_self->SetAttribute(AttrShieldCharge,        m_self->GetAttribute(AttrShieldCapacity), false);
     m_self->SetAttribute(AttrCapacitorCharge,     m_self->GetAttribute(AttrCapacitorCapacity), false);
 
-    // get 'module' count for this npc;  i dont know where i saw data for this, but cant find it now
-    uint8 mininum = 0; //m_self->GetAttribute(AttrCapacitorCapacity).get_uint32();
-    uint8 maximum = 5; //m_self->GetAttribute(AttrCapacitorCapacity).get_uint32();
-    m_moduleCount = MakeRandomUInt(mininum, maximum);
-
-    _log(NPC__TRACE, "Created NPC object for %s (%u) - %u Modules (%u/%u), Data: O:%u, C:%u, A:%u, W:%u", \
-            m_self->name(), m_self->itemID(), m_moduleCount, mininum, maximum, \
-            m_ownerID, m_corpID, m_allyID, m_warID);
+    _log(NPC__TRACE, "Created NPC object for %s (%u) - Data: O:%u, C:%u, A:%u, W:%u", \
+            m_self->name(), m_self->itemID(), m_ownerID, m_corpID, m_allyID, m_warID);
 }
 
 NPC::~NPC() {
@@ -116,11 +108,6 @@ void NPC::Process() {
 }
 
 void NPC::Orbit(SpaceEntity *pTargetSE) {
-    if (pTargetSE == nullptr) {
-        m_orbitingID = 0;
-    } else {
-        m_orbitingID = pTargetSE->GetID();
-    }
 }
 
 void NPC::UseShieldRecharge() {
@@ -134,11 +121,12 @@ void NPC::UseShieldRecharge() {
     }
     // We recharge our shield until it's full.
     float shieldCharge = m_self->GetAttribute(AttrShieldCharge).get_float();
+    float shieldCapy = m_self->GetAttribute(AttrShieldCapacity).get_float();
 
-    if (m_self->GetAttribute(AttrShieldCapacity) > (shieldCharge - 0.1f)) {
+    if (shieldCapy > (shieldCharge - 0.1f)) {
         shieldCharge += m_self->GetAttribute(AttrEntityShieldBoostAmount).get_float();
-        if (shieldCharge > m_self->GetAttribute(AttrShieldCapacity).get_float())
-            shieldCharge = m_self->GetAttribute(AttrShieldCapacity).get_float();
+        if (shieldCharge > shieldCapy)
+            shieldCharge = shieldCapy;
         m_self->SetAttribute(AttrShieldCharge, shieldCharge);
     } else {
         m_AI->DisableRepTimers(true, false);
@@ -157,8 +145,8 @@ void NPC::UseArmorRepairer() {
         return;
     }
 
-    float armorDamage(0.0f);
-    if (m_self->GetAttribute(AttrArmorDamage) > 0) {
+    float armorDamage = m_self->GetAttribute(AttrArmorDamage).get_float();
+    if (armorDamage > 0.1f) {
         armorDamage -= m_self->GetAttribute(AttrEntityArmorRepairAmount).get_float();
         if (armorDamage < 0.0f)
             armorDamage = 0.0f;
@@ -399,6 +387,15 @@ void NPC::EncodeStateData(Buffer& into) {
     if (is_log_enabled(SE__DESTINY))
         _log(SE__DESTINY, "NPC::EncodeStateData(): %s - id:%lli, mode:%s, flags:0x%X, Vel:%.1f, %.1f, %.1f", \
                 GetName(), head.entityID, sDataMgr.GetBallModeName(mode), head.flags, data.velX, data.velY, data.velZ);
+}
+
+PyDict* NPC::MakeSlimItem() {
+    _log(SE__SLIMITEM, "MakeSlimItem for NPC %s(%u)", GetName(), m_self->itemID());
+    PyDict *slim = new PyDict();
+    slim->SetItemString("itemID",           new PyLong(m_self->itemID()));
+    slim->SetItemString("typeID",           new PyInt(m_self->typeID()));
+    slim->SetItemString("ownerID",          new PyInt(m_ownerID));
+    return slim;
 }
 
 void NPC::Killed(Damage &fatal_blow) {

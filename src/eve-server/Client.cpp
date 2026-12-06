@@ -454,8 +454,7 @@ void Client::ProcessClient() {
             m_uncloak = false;
         }
 
-    if (m_stateTimer.Enabled())
-        if (m_stateTimer.Check(false)) {
+    if (m_stateTimer.Enabled() and m_stateTimer.Check(false)) {
             _log(CLIENT__TIMER, "ProcessClient(): state timer hit.  current state time is %ums", m_stateTimer.GetCurrentTime());
             m_stateTimer.Disable();
             switch (m_clientState) {
@@ -469,14 +468,6 @@ void Client::ProcessClient() {
                 } break;
                 case Player::State::Undock: {
                     _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Undock");
-                    MoveData* mData = pShipSE->GetMoveData();
-                    mData->SetUndocking(true);
-                    mData->SetBallMode(Ball::Mode::GOTO);
-                    mData->SetHeading(m_movePoint);
-                    mData->SetMyVelocity(m_movePoint * mData->GetMaxSpeed());
-                    mData->SetDesiredVelocity(mData->GetVelocity());
-                    mData->SetUSF(1.0f);
-                    mData->SetASF(1.0f);
                     SetBallPark();
                     m_clientState = Player::State::Idle;
                 } break;
@@ -810,7 +801,7 @@ void Client::SetBallPark() {
     if (pShipSE->SysBubble() == nullptr)
         m_system->AddEntity(pShipSE);
     if (!m_beyonce and !m_login and !pShipSE->GetMoveData()->IsUndocking()) {
-        m_bubbleWait = false;
+        m_bubbleWait = true;
         //CheckBallparkTimer();
         SetBallParkTimer(Player::Timer::Default);    // set timer 1s to wait for beyonce
         return;
@@ -848,10 +839,7 @@ void Client::CheckBallparkTimer() {
 
     _log(CLIENT__TIMER, "CheckBallparkTimer():  State: %s, SetState: %s, Beyonce: %s, Login: %s", \
             GetStateName(m_clientState).c_str(), m_setStateSent?"true":"false", \
-            m_beyonce?"true":"false", m_login?"true":"false");/*
-    _log(CLIENT__TIMER, "CheckBallparkTimer():  invul: %s, cloak: %s, bubblewait: %s", m_invul?"true":"false", \
-        pShipSE == nullptr? "ship null": pShipSE->DestinyMgr() == nullptr? "destiny null": pShipSE->GetMoveData()->IsCloaked()?"true":"false", \
-        m_bubbleWait?"true":"false");*/
+            m_beyonce?"true":"false", m_login?"true":"false");
 }
 
 void Client::SetInvul(bool invul/*false*/) {
@@ -886,6 +874,7 @@ void Client::DockToStation() {
     Vector3d& pos = m_ship->position();
     MoveToLocation(m_dockStationID, NULL_ORIGIN);
 
+    // this actually sends the 'docking accepted. your ship will be towed....' msg too late.
     OnDockingAccepted oda;
         oda.ship_x = pos.x;
         oda.ship_y = pos.y;
@@ -923,8 +912,9 @@ void Client::DockToStation() {
 
 void Client::UndockFromStation() {
     if (m_TS != nullptr) {
-        TradeService* mts = (TradeService*)(m_services.LookupService("trademgr"));
-        mts->CancelTrade(this);
+        TradeService* pTS = (TradeService*)(m_services.LookupService("trademgr"));
+        if (pTS != nullptr)
+            pTS->CancelTrade(this);
     }
 
     m_invul = true;
@@ -934,6 +924,16 @@ void Client::UndockFromStation() {
 
     MoveToLocation(m_systemData.systemID, m_dockPoint);
     m_ship->Undock();   // fx processed here
+
+    assert(pShipSE != nullptr);
+    MoveData* mData = pShipSE->GetMoveData();
+    mData->SetUndocking(true);
+    mData->SetBallMode(Ball::Mode::GOTO);
+    mData->SetHeading(m_movePoint);
+    mData->SetMyVelocity(m_movePoint * mData->GetMaxSpeed());
+    mData->SetDesiredVelocity(mData->GetVelocity());
+    mData->SetUSF(1.0f);
+    mData->SetASF(1.0f);
 
     SetInvulTimer(Player::Timer::UndockInvul);
     SetStateTimer(Player::State::Undock, Player::Timer::Undock);
@@ -1502,11 +1502,8 @@ void Client::SetBallParkTimer(uint32 time/*Player::Timer::Default*/)
         return;
     }
 
-    if (m_ballparkTimer.Enabled()) {
-        _log(CLIENT__ERROR, "%s: Ballpark Timer called but timer already enabled with %ums remaining.", m_char->name(), m_ballparkTimer.GetRemainingTime());
-        EvE::traceStack();
+    if (m_ballparkTimer.Enabled())
         return;
-    }
 
     _log(CLIENT__TIMER, "%s: Ballpark Timer set at %ums.  current state time is %ums", m_char->name(), time, m_ballparkTimer.GetCurrentTime());
     m_ballparkTimer.Start(time);
@@ -1523,11 +1520,8 @@ void Client::SetCloakTimer(uint32 time/*Player::Timer::Default*/)
         return;
     }
 
-    if (m_cloakTimer.Enabled()) {
-        _log(CLIENT__ERROR, "%s: Cloak Timer called but timer already enabled with %ums remaining.", m_char->name(), m_cloakTimer.GetRemainingTime());
-        EvE::traceStack();
+    if (m_cloakTimer.Enabled())
         return;
-    }
 
     _log(CLIENT__TIMER, "%s: Cloak Timer set at %ums.   current state time is %ums", m_char->name(), time, m_cloakTimer.GetCurrentTime());
     m_cloakTimer.Start(time);
@@ -1547,11 +1541,8 @@ void Client::SetUncloakTimer(uint32 time/*Player::Timer::Default*/)
         return;
     }
 
-    if (m_uncloakTimer.Enabled()) {
-        _log(CLIENT__ERROR, "%s: Uncloak Timer called but timer already enabled with %ums remaining.", m_char->name(), m_cloakTimer.GetRemainingTime());
-        EvE::traceStack();
+    if (m_uncloakTimer.Enabled())
         return;
-    }
 
     _log(CLIENT__TIMER, "%s: Uncloak Timer set at %ums.   current state time is %ums", m_char->name(), time, m_uncloakTimer.GetCurrentTime());
     m_uncloakTimer.Start(time);
@@ -1566,11 +1557,8 @@ void Client::SetInvulTimer(uint32 time/*Player::Timer::Default*/)
         return;
     }
 
-    if (m_invulTimer.Enabled()) {
-        _log(CLIENT__ERROR, "%s: Invul Timer called but timer already enabled with %ums remaining.", m_char->name(), m_invulTimer.GetRemainingTime());
-        EvE::traceStack();
+    if (m_invulTimer.Enabled())
         return;
-    }
 
     _log(CLIENT__TIMER, "%s: Invul Timer set at %ums.   current state time is %ums", m_char->name(), time, m_invulTimer.GetCurrentTime());
     SetInvul(true);
@@ -1585,11 +1573,8 @@ void Client::SetStateTimer( int8 state, uint32 time/*Player::Timer::Default*/)
         return;
     }
 
-    if (m_stateTimer.Enabled()) {
-        _log(CLIENT__ERROR, "%s: State Timer called but timer already enabled with %ums remaining.", m_char->name(), m_stateTimer.GetRemainingTime());
-        EvE::traceStack();
+    if (m_stateTimer.Enabled())
         return;
-    }
 
     _log(CLIENT__TIMER, "%s: Client Timer set from %s to %s at %ums.  current state time: %u", m_char->name(), \
             GetStateName(m_clientState).c_str(), GetStateName(state).c_str(), time, m_stateTimer.GetCurrentTime());

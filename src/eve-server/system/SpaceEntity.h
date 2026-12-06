@@ -318,8 +318,6 @@ public:
     // our assigned ship was killed...wtf we do now?
     virtual void       ShipKilled(SpaceEntity* pSourceSE) { /* do nothing here */ }
 
-
-
 protected:
     SystemBubble*               m_bubble;               /* we do not own this. never NULL in space */
     SystemManager*              m_system;               /* we do not own this  never NULL in space */
