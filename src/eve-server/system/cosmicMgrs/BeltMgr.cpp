@@ -71,7 +71,7 @@ void BeltMgr::ClearAll(bool clear/*false*/) {
     if (!clear)
         Save();
     AsteroidSE* pASE = nullptr;
-    for (auto &cur : m_asteroids) {
+    for (auto& cur : m_asteroids) {
         pASE = cur.second;
         // not sure why this would be null, but have seen weird shit before so...
         if (pASE == nullptr)
@@ -130,7 +130,7 @@ void BeltMgr::Process() {
         return;
 
     if (m_respawnTimer.Check()) {
-        for (auto &cur : m_spawned)
+        for (auto& cur : m_spawned)
             if (!cur.second) {
                 std::unordered_multimap<float, uint16> roidTypes;
                 roidTypes.clear();
@@ -147,7 +147,7 @@ bool BeltMgr::Load(uint16 bubbleID) {
     if (!ManagerDB::LoadSystemRoids(m_systemID, beltID, entities))
         return false;
 
-    for (auto &entity : entities) {
+    for (auto& entity : entities) {
         AsteroidItemRef itemRef = sItemFactory.GetAsteroidRef(entity.itemID);
         if (itemRef.get() == nullptr) {
             _log(COSMIC_MGR__WARNING, "BeltMgr::Load() -  Unable to spawn item #%u:'%s' of type %u.", entity.itemID, entity.itemName.c_str(), entity.typeID);
@@ -196,7 +196,7 @@ void BeltMgr::Save() {
     std::vector<AsteroidData> roids;
     roids.clear();
     uint16 save(0), skip(0);
-    for (auto &cur : m_asteroids) {
+    for (auto& cur : m_asteroids) {
         // we are not saving anomaly belts (yet.  small belts in anomalies will become their own grav sites (wip))
         if (IsTempItem(cur.first)) {
             ++skip;

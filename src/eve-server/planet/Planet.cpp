@@ -76,7 +76,7 @@ PlanetSE::~PlanetSE()
     }
 
     // now we can clear the colony map
-    for (auto &cur : m_colonies) {
+    for (auto& cur : m_colonies) {
         cur.second->Shutdown();
         SafeDelete(cur.second);
     }
@@ -171,7 +171,7 @@ bool PlanetSE::LoadExtras() {
 
 // called from SystemManager::Process() @ 1m
 void PlanetSE::Process() {
-    for (auto &cur : m_colonies)
+    for (auto& cur : m_colonies)
         cur.second->Process();
 }
 
@@ -465,7 +465,7 @@ void PlanetSE::ReplenishResources() {
         return;
 /*
     bool change = false;
-    for (auto &buffer : m_typeBuffers) {
+    for (auto& buffer : m_typeBuffers) {
         change = false;
         PlanetResourceBuffer &resource = buffer.second;
         std::vector<float> currentHeat = sPlanetDataMgr.DecodeHexBufferToFloats(resource.current);

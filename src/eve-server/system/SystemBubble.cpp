@@ -54,14 +54,14 @@ m_type(Bubble::Type::Normal), m_spawned(false), m_bubbleID(sBubbleMgr.GetBubbleI
 
 SystemBubble::~SystemBubble() {
     // delete marker cans here
-    for (auto &cur : m_markers) {
+    for (auto& cur : m_markers) {
         cur.second->Delete();
         SafeDelete(cur.second);
     }
 }
 
 void SystemBubble::clear() {
-    for (auto &cur : m_markers) {
+    for (auto& cur : m_markers) {
         cur.second->Delete(); // delete marker cans here
         SafeDelete(cur.second);
     }
@@ -220,13 +220,13 @@ void SystemBubble::Add(SpaceEntity* pSE) {
             AddBallExclusive(pSE);  // adds new player to all players in bubble except self
 
         //check to see if any ships are using gfx.  if so, send all gfx to new ship
-        for (auto &cur : m_activeModules)
+        for (auto& cur : m_activeModules)
             cur.second->SendGFX(false, pClient);
         // will need to do same thing for active drones, if any
-        for (auto &cur : m_drones)
+        for (auto& cur : m_drones)
             cur.second->GetAI()->SendGFX(pClient);
         // and npcs, if any
-        for (auto &cur : m_npcs) {
+        for (auto& cur : m_npcs) {
             // also, notify all active rats in this bubble
             cur.second->GetAI()->ShipArrived(pClient);  // this also sends active gfx
         }
@@ -415,7 +415,7 @@ void SystemBubble::GetEntities(std::map<uint32, SpaceEntity*> &into) const {
     if (m_dynamicEntities.empty())
         return;
 
-    for (auto &cur : m_dynamicEntities) {
+    for (auto& cur : m_dynamicEntities) {
         if (cur.second->GetMoveData()->IsCloaked())
             continue;
         into.emplace(cur.first, cur.second);
@@ -427,7 +427,7 @@ void SystemBubble::GetAllEntities(std::map<uint32, SpaceEntity*>& into) const {
         return;
 
     into = m_dynamicEntities;
-    //for (auto &cur : m_dynamicEntities)
+    //for (auto& cur : m_dynamicEntities)
     //    into.emplace(cur.first, cur.second);
 }
 
@@ -436,7 +436,7 @@ void SystemBubble::GetEntityVec(std::vector<SpaceEntity*>& into) const {
     if (m_players.empty())
         return;
 
-    for (auto &cur : m_dynamicEntities)
+    for (auto& cur : m_dynamicEntities)
         into.push_back(cur.second);
 }
 
@@ -449,7 +449,7 @@ void SystemBubble::GetPlayers(std::vector<Client*> &into) const {
     if (m_players.empty())
         return;
 
-    for (auto &cur : m_players)
+    for (auto& cur : m_players)
         into.push_back(cur.second);
 }
 
@@ -458,7 +458,7 @@ void SystemBubble::GetNPCs(std::vector<NPC*> &into) const {
     if (m_npcs.empty())
         return;
 
-    for (auto &cur : m_npcs)
+    for (auto& cur : m_npcs)
         into.push_back(cur.second);
 }
 
@@ -467,13 +467,13 @@ void SystemBubble::GetDrones(std::vector<DroneSE*> &into) const {
     if (m_drones.empty())
         return;
 
-    for (auto &cur : m_drones)
+    for (auto& cur : m_drones)
         into.push_back(cur.second);
 }
 
 SpaceEntity* SystemBubble::GetRandomEntity() {
     // this is used for idle npc's as a orbit target while waiting for something to pewpew
-    for (auto &cur : m_dynamicEntities) {
+    for (auto& cur : m_dynamicEntities) {
         if (cur.second->IsWreckSE())
             return cur.second;
         if (cur.second->IsObjectEntity())
@@ -517,12 +517,12 @@ void SystemBubble::PrintEntityList() {
     bool found = false;
     std::vector<SpaceEntity*> SElist;
     // load all entities visible in this bubble
-    for (auto &cur : m_entities)
+    for (auto& cur : m_entities)
         SElist.push_back(cur.second);
-    for (auto &cur : m_dynamicEntities)
+    for (auto& cur : m_dynamicEntities)
         SElist.push_back(cur.second);
 
-    for (auto &cur : SElist) {
+    for (auto& cur : SElist) {
         found = false;
         if (cur->isGlobal()) {
             if (cur->IsStaticEntity()) {
@@ -619,7 +619,7 @@ void SystemBubble::SendAddBalls(SpaceEntity* to_who) {
     AddBalls addballs;
     addballs.slims = new PyList();
 
-    for (auto &cur : m_dynamicEntities) {
+    for (auto& cur : m_dynamicEntities) {
             //if (cur.second->GetMoveData()->IsCloaked())
             //    continue;
         if (!cur.second->IsMissileSE() or !cur.second->IsFieldSE())
@@ -670,7 +670,7 @@ void SystemBubble::SendAddBalls2(SpaceEntity* to_who) {
     addballs2.stateStamp = m_system->GetTicCount();
     addballs2.extraBallData = new PyList();
 
-    for (auto &cur : m_dynamicEntities) {
+    for (auto& cur : m_dynamicEntities) {
         if (cur.second->IsMissileSE() or cur.second->IsContainerSE()) {
             addballs2.extraBallData->AddItem(cur.second->MakeSlimItem());
         } else {
@@ -803,7 +803,7 @@ void SystemBubble::RemoveBalls(SpaceEntity* pSE) {
 
     RemoveBallsFromBP remove_balls;
 
-    for (auto &cur : m_dynamicEntities)
+    for (auto& cur : m_dynamicEntities)
         remove_balls.balls.push_back(cur.first);
 
     if (remove_balls.balls.empty())
@@ -827,7 +827,7 @@ PyObject* SystemBubble::GetDroneState() const {
         header->SetItemString(5, "controllerOwnerID");
         header->SetItemString(6, "targetID");
     PyList* lines = new PyList();
-    for (auto &cur : m_drones) {
+    for (auto& cur : m_drones) {
         PyList* line = new PyList(7);
             line->SetItem(0, new PyInt(cur.first));
             line->SetItem(1, new PyInt(cur.second->GetOwnerID()));
@@ -849,8 +849,8 @@ PyObject* SystemBubble::GetDroneState() const {
 
 void SystemBubble::SyncPos() {
     // send positions of all dSE in bubble to all players in bubble
-    for (auto &player : m_players)
-        for (auto &dse : m_dynamicEntities) {
+    for (auto& player : m_players)
+        for (auto& dse : m_dynamicEntities) {
             SetBallPosition du;
                 du.entityID = dse.first;
                 du.x = dse.second->GetPosition().x;
@@ -863,14 +863,14 @@ void SystemBubble::SyncPos() {
 }
 
 void SystemBubble::CmdDropLoot() {
-    for (auto &cur : m_npcs)
+    for (auto& cur : m_npcs)
         cur.second->CmdDropLoot();
 }
 
 void SystemBubble::RemoveMarkers() {
     if (m_hasMarkers) {
         SpaceEntity* pSE = nullptr;
-        for (auto &cur : m_markers) {
+        for (auto& cur : m_markers) {
             pSE = cur.second;
             pSE->Delete();
             SafeDelete(pSE);
@@ -1003,14 +1003,14 @@ void SystemBubble::BubblecastEvent(std::vector<PyTuple *> &events, const char *d
 void SystemBubble::BubblecastUpdate(PyTuple** payload, const char* desc) const {
     if (is_log_enabled(BUBBLE__CAST_DUMP))
         (*payload)->Dump(BUBBLE__CAST_DUMP, "    ");
-    for (auto &cur : m_players) {
+    for (auto& cur : m_players) {
         _log(BUBBLE__CAST, "Bubblecast %s update to %s(%u)", desc, cur.second->GetName(), cur.first);
         cur.second->QueueDestinyUpdate(payload);
     }
 }
 
 void SystemBubble::BubblecastUpdateExclusive(PyTuple** payload, const char* desc, SpaceEntity* pSE) const {
-    for (auto &cur : m_players) {
+    for (auto& cur : m_players) {
         // Only queue a Destiny update for this bubble if the current SpaceEntity is not 'pSE':
         // (this is an update to all client objects in the bubble EXCLUDING 'pSE')
         if (cur.second->GetShipSE() != pSE) {
@@ -1023,14 +1023,14 @@ void SystemBubble::BubblecastUpdateExclusive(PyTuple** payload, const char* desc
 void SystemBubble::BubblecastEvent(PyTuple** payload, const char* desc) const {
     if (is_log_enabled(BUBBLE__CAST_DUMP))
         (*payload)->Dump(BUBBLE__CAST_DUMP, "    ");
-    for (auto &cur : m_players) {
+    for (auto& cur : m_players) {
         _log(BUBBLE__CAST, "Bubblecast %s event to %s(%u)", desc, cur.second->GetName(), cur.first);
         cur.second->QueueDestinyEvent(payload);
     }
 }
 
 void SystemBubble::BubblecastSendNotification(const char* notifyType, const char* idType, PyTuple** payload, bool seq) {
-    for (auto &cur : m_players) {
+    for (auto& cur : m_players) {
         _log(BUBBLE__CAST, "BubblecastNotify %s to %s(%u)", notifyType, cur.second->GetName(), cur.first);
         cur.second->SendNotification(notifyType, idType, payload, seq);
     }

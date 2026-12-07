@@ -26,7 +26,7 @@ int SovereigntyDataMgr::Initialize()
 void SovereigntyDataMgr::Close()
 {
     /** @todo put a save method here which will save anything changed before shutdown */
-    //for (auto &cur : m_sovPyData)
+    //for (auto& cur : m_sovPyData)
     //    PySafeDecRef(cur.second);
 
     sLog.Warning("       SovDataMgr", "Sovereignty Data Manager has been closed.");
@@ -34,7 +34,7 @@ void SovereigntyDataMgr::Close()
 
 void SovereigntyDataMgr::Clear()
 {
-    //for (auto &cur : m_sovPyData)
+    //for (auto& cur : m_sovPyData)
     //    PySafeDecRef(cur.second);
     m_sovData.clear();
     //m_sovPyData.clear();
@@ -167,7 +167,7 @@ PyRep *SovereigntyDataMgr::GetSystemSovereignty(uint32 systemID)
 PyRep *SovereigntyDataMgr::GetAllianceSystems() //Get all systems associated with all alliances?
 {
     PyList *list = new PyList();
-    for (auto &it : m_sovData.get<SovDataBySolarSystem>()) {
+    for (auto& it : m_sovData.get<SovDataBySolarSystem>()) {
         _log(SOV__DEBUG, "== data (GetAllianceSystems()) ==");
         _log(SOV__DEBUG, "claimID: %u", it.claimID);
         _log(SOV__DEBUG, "solarSystemID: %u", it.solarSystemID);

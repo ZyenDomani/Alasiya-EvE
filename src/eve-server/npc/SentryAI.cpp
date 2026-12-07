@@ -96,7 +96,7 @@ void SentryAI::Process() {
                 clientVec.clear();
                 m_npc->SysBubble()->GetPlayers(clientVec); // what about player drones?  yes...later
                 /** @todo  this needs work
-                for (auto &cur : clientVec) {
+                for (auto& cur : clientVec) {
                     if (cur->IsLogin() or cur->IsInvul() or cur->InPod())
                         continue;
                     if (!cur->GetShipTarget())

@@ -75,7 +75,7 @@ AnomalyMgr::~AnomalyMgr()
     // this shouldnt be needed...SysMgr should handle all objects in their systems
     /*
     InventoryItemRef iRef(nullptr);
-    for (auto &sig : m_sigByItemID) {
+    for (auto& sig : m_sigByItemID) {
         iRef = sItemFactory.GetItemRef(sig.first);
         if (iRef.get() == nullptr)
             continue;
@@ -182,7 +182,7 @@ void AnomalyMgr::SaveAnomaly()
 {
     // same as above...not needed but used for testing for now.
     //will have to rewrite scan system to use data from here
-    for (auto &sig : m_sigByItemID)
+    for (auto& sig : m_sigByItemID)
         m_mdb.SaveAnomaly(sig.second);
 }
 
@@ -190,14 +190,14 @@ void AnomalyMgr::GetSignatureList(std::vector<CosmicSignature>& sig)
 {
     // sysSignatures (sigID,sigItemID,dungeonType,sigName,systemID,sigTypeID,sigGroupID,scanGroupID,scanAttributeID,x,y,z)
     // retrieval method for scan queries
-    for (auto &cur : m_sigByItemID)
+    for (auto& cur : m_sigByItemID)
         sig.push_back(cur.second);
 }
 
 void AnomalyMgr::GetAnomalyList(std::vector<CosmicSignature>& sig) {
     // sysSignatures (sigID,sigItemID,dungeonType,sigName,systemID,sigTypeID,sigGroupID,scanGroupID,scanAttributeID,x,y,z)
     // retrieval method for scan queries
-    for (auto &cur : m_anomByItemID)
+    for (auto& cur : m_anomByItemID)
         sig.push_back(cur.second);
 }
 

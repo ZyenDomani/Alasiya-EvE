@@ -136,7 +136,7 @@ void GenericModule::Online() {
                     itemID(), m_modRef->name());
         } else {
             _log(MODULE__MESSAGE, "GenericModule::Online() - module %u(%s) loading charge fx for %s.", itemID(), m_modRef->name(), m_chargeRef->name());
-            for (auto &cur : m_chargeRef->type().m_stateFxMap) {
+            for (auto& cur : m_chargeRef->type().m_stateFxMap) {
                 fxData data = fxData();
                 data.action = FX::Action::Invalid;
                 data.srcRef = m_chargeRef;
@@ -211,7 +211,7 @@ void GenericModule::Offline() {
             _log(MODULE__ERROR, "GenericModule::Offline() - module %u(%s) has ChargeState(CHG_LOADED) but m_chargeRef = NULL.", \
                     itemID(), m_modRef->name());
         } else {
-            for (auto &cur : m_chargeRef->type().m_stateFxMap) {
+            for (auto& cur : m_chargeRef->type().m_stateFxMap) {
                 fxData data = fxData();
                 data.action = FX::Action::Invalid;
                 data.srcRef = m_chargeRef;
@@ -249,7 +249,7 @@ void GenericModule::ProcessEffects(int8 state, bool active/*false*/)
     m_modRef->type().GetEffectMap(state, effectMap);
     _log(EFFECTS__TRACE, "GenericModule::ProcessEffects() called for %s. effects: %zu, state: %s, online: %s", \
             m_modRef->name(), effectMap.size(), sFxProc.GetStateName(state), (active ? "true" : "false"));
-    for (auto &cur : effectMap) {
+    for (auto& cur : effectMap) {
         if (cur.first == 16)    // skip the online effect.  this is done internally elsewhere
             continue;
         fxData data = fxData();

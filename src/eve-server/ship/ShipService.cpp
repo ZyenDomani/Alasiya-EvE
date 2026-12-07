@@ -1028,7 +1028,7 @@ PyResult ShipBound::Handle_Jettison(PyCallArgs &call) {
     }
 
     // container check complete, loop thru list for other items
-    for (auto &cur : args.ints) {
+    for (auto& cur : args.ints) {
         iRef = sItemFactory.GetItemRef(cur);
         if (iRef.get() == nullptr)
             continue;
@@ -1172,7 +1172,7 @@ PyResult ShipBound::Handle_AssembleShip(PyCallArgs &call) {
     }
 
     ShipItemRef ship(nullptr);
-    for (auto &cur : itemIDList) {
+    for (auto& cur : itemIDList) {
         ship = sItemFactory.GetShipRef(cur);
 
         if (ship.get() == nullptr) {

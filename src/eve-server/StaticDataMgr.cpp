@@ -63,7 +63,7 @@ int StaticDataMgr::Initialize() {
 
 void StaticDataMgr::Clear() {
     // order dependent!!
-    for (auto &cur : m_bpMatlData)
+    for (auto& cur : m_bpMatlData)
         PyDecRef(cur.second);
     m_bpMatlData.clear();
     PyDecRef(m_bpMatlHeader);
@@ -392,7 +392,7 @@ void StaticDataMgr::Populate() {
     }
 
     std::unordered_map<uint32, std::vector<uint32>>::iterator itr = m_stationList.begin();
-    for (auto &cur : m_stationSystem) {
+    for (auto& cur : m_stationSystem) {
         itr = m_stationList.find(cur.second);
         if (itr != m_stationList.end()) {
             itr->second.push_back(cur.first);
@@ -547,7 +547,7 @@ void StaticDataMgr::Populate() {
     }
 
     _log(MANUF__DUMP, "m_bpTypeData.size() = %u", m_bpTypeData.size());
-    for (auto &cur : m_bpTypeData)
+    for (auto& cur : m_bpTypeData)
         m_bpMatlData[cur.first] = SetBPMatlType(cur.second.catID, cur.first, cur.second.productTypeID);
 
     sLog.Cyan("    StaticDataMgr", "%zu BP Type defs loaded in %.3fms.", m_bpTypeData.size(), (GetTimeMSeconds() - startTime));
@@ -936,7 +936,7 @@ void StaticDataMgr::GetSalvage(uint32 factionID, std::vector<uint32> &into) {
         return;
     uint16 count = std::distance(range.first, range.second);
     into.reserve(into.size() + count);
-    for (auto &it = range.first; it != range.second; ++it)
+    for (auto& it = range.first; it != range.second; ++it)
         into.push_back(it->second);
 }
 
@@ -1012,7 +1012,7 @@ const char* StaticDataMgr::GetSkillName(uint16 skillID) {
 }
 
 void StaticDataMgr::GetComponentData(std::map< uint16, Market::matlData >& into) {
-    for (auto &cur : m_components) {
+    for (auto& cur : m_components) {
         Market::matlData data   = Market::matlData();
         data.price              = 0.0f;
         data.typeID             = cur.first;
@@ -1022,7 +1022,7 @@ void StaticDataMgr::GetComponentData(std::map< uint16, Market::matlData >& into)
 }
 
 void StaticDataMgr::GetMineralData(std::map< uint16, Market::matlData >& into) {
-    for (auto &cur : m_minerals) {
+    for (auto& cur : m_minerals) {
         Market::matlData data   = Market::matlData();
         data.price              = 0.0f;
         data.typeID             = cur.first;
@@ -1032,7 +1032,7 @@ void StaticDataMgr::GetMineralData(std::map< uint16, Market::matlData >& into) {
 }
 
 void StaticDataMgr::GetCompoundData(std::map< uint16, Market::matlData >& into) {
-    for (auto &cur : m_compounds) {
+    for (auto& cur : m_compounds) {
         Market::matlData data   = Market::matlData();
         data.price              = 0.0f;
         data.typeID             = cur.first;
@@ -1042,7 +1042,7 @@ void StaticDataMgr::GetCompoundData(std::map< uint16, Market::matlData >& into) 
 }
 
 void StaticDataMgr::GetSalvageData(std::map< uint16, Market::matlData >& into) {
-    for (auto &cur : m_salvage) {
+    for (auto& cur : m_salvage) {
         Market::matlData data   = Market::matlData();
         data.price              = 0.0f;
         data.typeID             = cur.first;
@@ -1052,7 +1052,7 @@ void StaticDataMgr::GetSalvageData(std::map< uint16, Market::matlData >& into) {
 }
 
 void StaticDataMgr::GetPIResourceData(std::map< uint16, Market::matlData >& into) {
-    for (auto &cur : m_resources) {
+    for (auto& cur : m_resources) {
         Market::matlData data   = Market::matlData();
         data.price              = 0.0f;
         data.typeID             = cur.first;
@@ -1062,7 +1062,7 @@ void StaticDataMgr::GetPIResourceData(std::map< uint16, Market::matlData >& into
 }
 
 void StaticDataMgr::GetPICommodityData(std::map< uint16, Market::matlData >& into) {
-    for (auto &cur : m_commodities) {
+    for (auto& cur : m_commodities) {
         Market::matlData data   = Market::matlData();
         data.price              = 0.0f;
         data.typeID             = cur.first;
@@ -1072,7 +1072,7 @@ void StaticDataMgr::GetPICommodityData(std::map< uint16, Market::matlData >& int
 }
 
 void StaticDataMgr::GetMiscCommodityData(std::map< uint16, Market::matlData >& into) {
-    for (auto &cur : m_miscCommodities) {
+    for (auto& cur : m_miscCommodities) {
         Market::matlData data   = Market::matlData();
         data.price              = 0.0f;
         data.typeID             = cur.first;
@@ -1083,7 +1083,7 @@ void StaticDataMgr::GetMiscCommodityData(std::map< uint16, Market::matlData >& i
 
 void StaticDataMgr::GetMoonResouces(std::map<uint16, uint8>& data) {
     // make copy
-    for (auto &cur : m_moonGoo)
+    for (auto& cur : m_moonGoo)
         data.emplace(cur.first, cur.second);
 }
 
@@ -1107,7 +1107,7 @@ uint16 StaticDataMgr::GetRandRatType(uint8 sClass, uint16 groupID) {
     for (auto it = range.first; it != range.second; ++it) {
         for (auto& cur : it->second)
             if (cur.first == groupID) {
-                for (auto &tCur : cur.second)
+                for (auto& tCur : cur.second)
                     typeVec.push_back(tCur);
                 break;
             }
@@ -1405,7 +1405,7 @@ void StaticDataMgr::GetLoot(float secValue, uint32 groupID, std::vector<LootList
     }
 
     if (!lootGrpVec.empty()) {
-        for (auto &cur : lootGrpVec) {
+        for (auto& cur : lootGrpVec) {
             LootList loot_list = LootList();
             loot_list.typeID        = cur.typeID;
             loot_list.minDrop       = cur.minQuantity;
@@ -1420,7 +1420,7 @@ void StaticDataMgr::GetLoot(float secValue, uint32 groupID, std::vector<LootList
         or (groupID == EVEDB::invGroups::Asteroid_Serpentis_Hauler)
         or (groupID == EVEDB::invGroups::Asteroid_Rogue_Drone_Hauler)) {
             // get all items from list for hauler spawns
-            for (auto &cur : lootGrpVec) {
+            for (auto& cur : lootGrpVec) {
                 LootList loot_list = LootList();
                 loot_list.typeID        = cur.typeID;
                 loot_list.minDrop       = cur.minQuantity;
@@ -1651,7 +1651,7 @@ void StaticDataMgr::GetConstellationSystems(uint32 constellationID, std::vector<
         return;
     uint16 count = std::distance(range.first, range.second);
     into.reserve(into.size() + count);
-    for (auto &it = range.first; it != range.second; ++it)
+    for (auto& it = range.first; it != range.second; ++it)
         into.push_back(it->second);
 }
 
@@ -1661,7 +1661,7 @@ void StaticDataMgr::GetRegionSystems(uint32 regionID, std::vector<uint32>& into)
         return;
     uint16 count = std::distance(range.first, range.second);
     into.reserve(into.size() + count);
-    for (auto &it = range.first; it != range.second; ++it)
+    for (auto& it = range.first; it != range.second; ++it)
         into.push_back(it->second);
 }
 
@@ -2073,7 +2073,7 @@ PyDict* StaticDataMgr::SetBPMatlType(int8 catID, uint16 typeID, uint16 prodID)
         // ramMaterials is only for manufacturing the bp product
         std::vector<EvERam::RamMaterials> ramMatls;
         GetRamMaterials(prodID, ramMatls);
-        for (auto &cur : ramMatls) {
+        for (auto& cur : ramMatls) {
             if (!IsPublished(cur.materialTypeID))
                 continue;
             PyPackedRow* row = new PyPackedRow(m_bpMatlHeader);
@@ -2090,7 +2090,7 @@ PyDict* StaticDataMgr::SetBPMatlType(int8 catID, uint16 typeID, uint16 prodID)
     std::vector<EvERam::RamRequirements> ramReqs;
     GetRamRequirements(typeID, ramReqs);
     GetRamRequirements(prodID, ramReqs);
-    for (auto &cur : ramReqs) {
+    for (auto& cur : ramReqs) {
         if (!IsPublished(cur.requiredTypeID))
             continue;
 

@@ -104,7 +104,7 @@ m_killData(SystemKillData())
 SystemManager::~SystemManager() {
     if (m_players or !m_clients.empty()) {
         _log(COMMON__ERROR, "D'tor called for System %u with %u players and/or %zu clients in mmaps", m_data.systemID, m_players, m_clients.size());
-        for (auto &cur : m_clients)
+        for (auto& cur : m_clients)
             sEntityMgr.Remove(cur.second);
     }
 
@@ -116,7 +116,7 @@ SystemManager::~SystemManager() {
     SafeDelete(m_beltMgr);
     SafeDelete(m_spawnMgr);
 
-    for (auto &cur : m_civilians)
+    for (auto& cur : m_civilians)
         SafeDelete(cur);
     m_civilians.clear();
 }
@@ -211,7 +211,7 @@ bool SystemManager::ProcessTic() {
     const double profileStartTime = (sConfig.debug.UseProfiling ? GetProfileTime() : 0.0);
 
     if (!m_deleteLater.empty()) {
-        for (auto &cur : m_deleteLater)
+        for (auto& cur : m_deleteLater)
             SafeDelete(cur.second);
         m_deleteLater.clear();
     }
@@ -267,7 +267,7 @@ bool SystemManager::ProcessTic() {
     // process planets for PI
     if (m_minutetimer.Check()) {
         ++m_minutes;  // not used at this time
-        for (auto &cur : m_planetMap)
+        for (auto& cur : m_planetMap)
             cur.second->Process();
 
         //on (x)m tic (config or system)
@@ -348,7 +348,7 @@ void SystemManager::UnloadSystem() {
                 // tell all client this station is being unloaded  (elusive segfault fix)
                 std::vector<Client*> cVec;
                 sEntityMgr.GetClients(cVec);
-                for (auto &cur : cVec)
+                for (auto& cur : cVec)
                     cur->SetHangarLoaded(pSE->GetID(), false);
 
                 pSE->GetStationSE()->UnloadStation();
@@ -372,7 +372,7 @@ void SystemManager::UnloadSystem() {
         SafeDelete(pSE);
     }
 
-    for (auto &cur : m_deleteLater)
+    for (auto& cur : m_deleteLater)
         SafeDelete(cur.second);
 
     for (auto& cur : m_npcWarpInMap)
@@ -419,7 +419,7 @@ bool SystemManager::LoadSystemStatics() {
     }
 
     SpaceEntity* pSE = nullptr;
-    for (auto &cur : entities) {
+    for (auto& cur : entities) {
         switch (cur.groupID) {
             case EVEDB::invGroups::Station: {
                 /** @todo (Allan) outposts are group::station - may need to hack this */
@@ -500,7 +500,7 @@ bool SystemManager::LoadSystemDynamics() {
     }
 
     SpaceEntity* pSE = nullptr;
-    for (auto &cur : entityData) {
+    for (auto& cur : entityData) {
         pSE = sEntityFactory.BuildEntity(*this, cur);
         if (pSE == nullptr) {
             sLog.Error( "SystemManager::LoadSystemDynamics()", "Failed to create entity for item %u (grp: %u, type %u)",
@@ -527,7 +527,7 @@ bool SystemManager::LoadPlayerDynamics() {
     }
 
     SpaceEntity* pSE = nullptr;
-    for (auto &cur : entityData) {
+    for (auto& cur : entityData) {
         pSE = sEntityFactory.BuildEntity(*this, cur);
         if (pSE == nullptr) {
             sLog.Error( "SystemManager::LoadPlayerDynamics()", "Failed to create entity for item %u (grp: %u, type %u)", cur.itemID, cur.groupID, cur.typeID);
@@ -677,10 +677,11 @@ void SystemManager::AddNPC(NPC* pNPC) {
         return;
     uint32 itemID = pNPC->GetID();
     if (m_npcs.find(itemID) != m_npcs.end()) {
-        _log(ITEM__WARNING, "%s(%u): Called AddNPC(), but they're already in %s(%u).  Check bubble.", pNPC->GetName(), itemID, m_data.name.c_str(), m_data.systemID);
-    } else {
-        m_npcs.emplace(itemID, pNPC);
+        _log(NPC__WARNING, "%s(%u): Called AddNPC(), but they're already in %s(%u).  Check bubble.", pNPC->GetName(), itemID, m_data.name.c_str(), m_data.systemID);
+        return;
     }
+
+    m_npcs.emplace(itemID, pNPC);
 
     _log(NPC__TRACE, "%s(%u): Added to system manager for %s(%u)", pNPC->GetName(), pNPC->GetID(), m_data.name.c_str(), m_data.systemID);
     AddEntity(pNPC, false);
@@ -703,11 +704,9 @@ void SystemManager::RemoveNPC(NPC* pNPC) {
 void SystemManager::AddEntity(SpaceEntity* pSE, bool addSignal/*true*/) {
     if (pSE == nullptr)
         return;
-    uint32 itemID(pSE->GetID());
-    if (m_entities.find(itemID) != m_entities.end()) {
-        _log(ITEM__WARNING, "%s(%u): Called AddEntity(), but they're already in %s(%u).  Check bubble.", pSE->GetName(), itemID, m_data.name.c_str(), m_data.systemID);
+    uint32 itemID = pSE->GetID();
+    if (m_entities.find(itemID) != m_entities.end())
         return;
-    }
 
     _log(ITEM__TRACE, "%s(%u): Added to system manager for %s(%u)", pSE->GetName(), itemID, m_data.name.c_str(), m_data.systemID);
     m_entities.emplace(itemID, pSE);
@@ -806,7 +805,7 @@ void SystemManager::AddMarker(SpaceEntity* pSE, bool sendBall/*false*/, bool add
             addballs2.Dump( DESTINY__BALL_DUMP, "    " );
         //send the update
         PyTuple* up = addballs2.Encode();
-        for (auto &cur : m_clients) {
+        for (auto& cur : m_clients) {
             PyIncRef(up);
             cur.second->QueueDestinyUpdate(&up, true);
         }
@@ -883,12 +882,12 @@ recStoreItems = 'STOREITEMS'
      *
      *
      */
-    for (auto &cur : m_bountyMap) {
+    for (auto& cur : m_bountyMap) {
         std::string reason = "NBLT: "; //this needs to be populated as [NBL(T): type:amt, type:amt, ... ] to get proper shit in client
         std::map<uint32, RatDataMap>::iterator itr = m_ratMap.find(cur.first);
         if (itr != m_ratMap.end()) {
             count = itr->second.size();
-            for (auto &cur : itr->second) {
+            for (auto& cur : itr->second) {
                 reason += std::to_string(cur.first);
                 reason += ":";
                 reason += std::to_string(cur.second);
@@ -1045,7 +1044,7 @@ void SystemManager::MakeMissile(MoveData* mData) {
 void SystemManager::GetSpawnBubbles(SpawnBubbleMap &bubbleMap) {
     if (is_log_enabled(SPAWN__MESSAGE))
         _log(SPAWN__MESSAGE, "SystemManager::GetSpawnBubbles() - called for %s(%u)", m_data.name.c_str(), m_data.systemID);
-    for (auto &cur : m_ratBubbles)
+    for (auto& cur : m_ratBubbles)
         bubbleMap.emplace(cur.first, cur.second);
 }
 
@@ -1114,7 +1113,7 @@ void SystemManager::SendStaticBall(SpaceEntity* pSE)
     //send the update
     PyTuple* rsp = addballs2.Encode();
     // does this need to be incremented?  the others do...
-    for (auto &cur : m_clients) {
+    for (auto& cur : m_clients) {
         PyIncRef(rsp);
         cur.second->QueueDestinyUpdate(&rsp, true);
     }
@@ -1176,7 +1175,7 @@ uint32 SystemManager::GetClosestPlanetID(const Vector3d& myPos) {
     std::map<double, SpaceEntity*> sorted;
     Vector3d delta;
     double dist;
-    for (auto &cur : m_planetMap) {
+    for (auto& cur : m_planetMap) {
         delta = cur.second->GetPosition() - myPos;
         dist = delta.Length();
         sorted.emplace(dist, cur.second);
@@ -1189,7 +1188,7 @@ PlanetSE* SystemManager::GetClosestPlanetSE(const Vector3d& myPos) {
     std::map<double, SpaceEntity*> sorted;
     Vector3d delta;
     double dist;
-    for (auto &cur : m_planetMap) {
+    for (auto& cur : m_planetMap) {
         delta = cur.second->GetPosition() - myPos;
         dist = delta.Length();
         sorted.emplace(dist, cur.second);
@@ -1202,7 +1201,7 @@ StargateSE* SystemManager::GetClosestGateSE(const Vector3d& myPos) {
     std::map<double, SpaceEntity*> sorted;
     Vector3d delta;
     double dist;
-    for (auto &cur : m_gateMap) {
+    for (auto& cur : m_gateMap) {
         delta = cur.second->GetPosition() - myPos;
         dist = delta.Length();
         sorted.emplace(dist, cur.second);
@@ -1215,7 +1214,7 @@ MoonSE* SystemManager::GetClosestMoonSE(const Vector3d& myPos) {
     std::map<double, SpaceEntity*> sorted;
     Vector3d delta;
     double dist;
-    for (auto &cur : m_moonMap) {
+    for (auto& cur : m_moonMap) {
         delta = cur.second->GetPosition() - myPos;
         dist = delta.Length();
         sorted.emplace(dist, cur.second);
@@ -1225,7 +1224,7 @@ MoonSE* SystemManager::GetClosestMoonSE(const Vector3d& myPos) {
 }
 
 void SystemManager::GetClientList(std::vector< Client* >& cVec) {
-    for (auto &cur : m_clients)
+    for (auto& cur : m_clients)
         cVec.push_back(cur.second);
 }
 
@@ -1258,7 +1257,7 @@ void SystemManager::DScan(int64 range, const Vector3d& position, std::vector<Spa
     //  TO CHECK...do scan settings alter this or is entirely client-side?
     Vector3d delta;
     double dist;
-    for (auto &cur : m_entities) {
+    for (auto& cur : m_entities) {
         // these dont show on dscan
         if (IsTempItem(cur.first))
             continue;
@@ -1294,7 +1293,7 @@ PyRep* SystemManager::GetCurrentEntities() {
      */
 
     PyList* list = new PyList();
-    for (auto &cur : m_ticEntities) {
+    for (auto& cur : m_ticEntities) {
         PyDict* dict = new PyDict();
             dict->SetItemString("itemID", new PyInt(cur.first));
             dict->SetItemString("ownerName", new PyString(sDataMgr.GetOwnerName(cur.second->GetOwnerID())));
@@ -1312,7 +1311,7 @@ PyRep* SystemManager::GetCurrentEntities() {
 void SystemManager::GetAllEntities(std::vector< CosmicSignature >& vector) {
     /** @todo this will need to put entity's sigID into anomaly map for Scan::WarpTo object */
     /** @todo this should be updated/current/correct in system's AnomalyMgr.  try to get data from there for this list  */
-    for (auto &cur : m_ticEntities) {
+    for (auto& cur : m_ticEntities) {
         CosmicSignature sig = CosmicSignature();
         sig.bubbleID = 0;
         sig.dungeonType = Dungeon::Type::Anomaly;
@@ -1443,7 +1442,7 @@ Vector3d SystemManager::GetStrongHold(uint32 factionID) {
 
 void SystemManager::UpdateContainerFleetID(uint32 ownerID, uint32 fleetID) {
     // this shouldnt hit very often, but may have a ton of objects to update...
-    for (auto &cur : m_ticEntities) {
+    for (auto& cur : m_ticEntities) {
         if (cur.second->IsContainerSE() or cur.second->IsWreckSE()) {
             if (cur.second->GetOwnerID() == ownerID) {
                 cur.second->SetFleetID(fleetID);
@@ -1495,7 +1494,7 @@ void SystemManager::ManipulateTimeData()
 void SystemManager::GetDockedCount()
 {
     m_docked = 0;
-    for (auto &cur : m_clients)
+    for (auto& cur : m_clients)
         if (cur.second->IsDocked())
             ++m_docked;
 }
@@ -1560,7 +1559,7 @@ void SystemManager::RemoveAllMarkers() {
 
 void SystemManager::RemoveShipMarkers() {
     SpaceEntity* pSE = nullptr;
-    for (auto &cur : m_shipMarkers) {
+    for (auto& cur : m_shipMarkers) {
         pSE = cur.second;
         if (pSE == nullptr)
             continue;
@@ -1574,7 +1573,7 @@ void SystemManager::RemoveShipMarkers() {
 void SystemManager::SendDestinyUpdates(SpaceEntity* mySE, std::vector<PyTuple*>& updates, bool self_only/*false*/) const {
     // this check shouldnt be needed...
     if ((mySE == nullptr) or !m_loaded) {
-        for (auto &cur : updates)
+        for (auto& cur : updates)
             PySafeDecRef(cur);
         return;
     }
@@ -1587,7 +1586,7 @@ void SystemManager::SendDestinyUpdates(SpaceEntity* mySE, std::vector<PyTuple*>&
                             m_ticStamp, updates.size(), mySE->SysBubble()->GetID(), mySE->GetName(), mySE->GetID() );
                 mySE->SysBubble()->BubblecastUpdate(updates, "DestinyUpdates");
             } else {
-                for (auto &cur : updates)
+                for (auto& cur : updates)
                     PySafeDecRef(cur);
             }
             return;
@@ -1619,7 +1618,7 @@ void SystemManager::SendDestinyUpdates(SpaceEntity* mySE, std::vector<PyTuple*>&
     } else {
         _log(DESTINY__WARNING, "[%u] DM::SendUpdates() - Cannot BubbleCast %zu DestinyUpdates; entity (%u) is not in any bubble. (mySE->SysBubble() == nullptr)", \
                 m_ticStamp, updates.size(), mySE->GetID() );
-        for (auto &cur : updates)
+        for (auto& cur : updates)
             PySafeDecRef(cur);
         if (sConfig.debug.IsTestServer)
             EvE::traceStack();
@@ -1928,7 +1927,7 @@ void SystemManager::SendBallPark(SpaceEntity* mySE) const {
     std::map<uint32, SpaceEntity*> visibleEntities;
 
     // get all static entities for this system
-    for (auto &cur : m_staticEntities)
+    for (auto& cur : m_staticEntities)
         visibleEntities.emplace(cur.first, cur.second);
 
     // add our ship
@@ -1945,7 +1944,7 @@ void SystemManager::SendBallPark(SpaceEntity* mySE) const {
     //activeBeacon and activeBridge data found in fleetSvc.py
 
     //go through all visible entities and gather the info we need...
-    for (auto &cur : visibleEntities) {
+    for (auto& cur : visibleEntities) {
         if (!cur.second->IsMissileSE() and !cur.second->IsFieldSE())
             into.damageState.emplace(cur.first, cur.second->MakeDamageState());
 

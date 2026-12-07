@@ -805,11 +805,6 @@ void SpawnMgr::MakeSpawn(SystemBubble* pBubble, uint32 factionID, uint8 sClass, 
     } else {
         /** @todo  make method to get/use template positioning data for spawns here */
         // ratspawn will warp in, others will not.
-        /*  NOTE:  rats warping into bubbles has been iffy at best for years.  discovered why today (16jul24)
-         * npc accel dist < bubble radius.  WarpAccel.BubbleCheck is complete before npc is removed from bubble
-         * warping from 1-1.5mm out isnt enough time to do things and get in new bubble decently.  ~55km from center
-         */
-        // 0.5AU from target bubble center.  this will give ship time to warp, change bubbles, warp-in target and be on overview >1s
         startPos.MakeRandomPointOnSphere(ONE_AU_IN_METERS * 0.5);
         SystemBubble* pBubble = sBubbleMgr.GetBubble(m_system, startPos);
         if (pBubble == nullptr) {
@@ -818,9 +813,7 @@ void SpawnMgr::MakeSpawn(SystemBubble* pBubble, uint32 factionID, uint8 sClass, 
             return;
         }
 
-        uint32 bubbleID = 0;
-         bubbleID = pBubble->GetID();
-        _log(SPAWN__POP, "SpawnMgr::MakeSpawn - NPC starting bubbleID %u", bubbleID);
+        _log(SPAWN__POP, "SpawnMgr::MakeSpawn - NPC starting bubbleID %u", pBubble->GetID());
     }
 
     // only create squad if there are more than 3 ships and it's beltrats
@@ -847,7 +840,7 @@ void SpawnMgr::MakeSpawn(SystemBubble* pBubble, uint32 factionID, uint8 sClass, 
         cItr = m_liveCount.find(pBubble->GetID());
     }
 
-    for (auto &cur : m_toSpawn) {
+    for (auto& cur : m_toSpawn) {
         /* ItemData(uint32 _typeID, uint32 _ownerID, uint32 _locationID, EVEItemFlags _flag, const char *_name = "",
          *          const Vector3d &_position = NULL_ORIGIN, const char *_customInfo = "", bool _contraband = false);
          */

@@ -228,7 +228,7 @@ void StandingMgr::UpdateStandings(Character* pChar, Agent* pAgent, uint8 eventID
         // distribute shared mission standings to fleet
         std::vector<Client*> clientVec;
         sFltSvc.GetFleetClientsInSystem(pChar->GetClient(), clientVec);
-        for (auto &cur : clientVec) {
+        for (auto& cur : clientVec) {
             charID = cur->GetCharacterID();
             UpdateStandings(pAgent->GetID(), charID, eventID, pctChange, msg);
             float change = pctChange * sConfig.standings.ACorp2CharMissionMultiplier;

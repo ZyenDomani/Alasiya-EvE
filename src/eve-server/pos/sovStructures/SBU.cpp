@@ -59,7 +59,7 @@ void SBUSE::SetOnline()
         _log(SOV__DEBUG, "- STATE CHANGE - This system has %u SBUs installed in the total of %u stargates. The TCU is now vulnerable to attack.", (int)GetSBUs(), (int)GetGates());
         // Make the TCU vulnerable
         /*
-        for (auto &cur : m_system->GetOperationalStatics())
+        for (auto& cur : m_system->GetOperationalStatics())
             if (cur.second->IsTCUSE())
                 cur.second->GetTCUSE()->SetVulnerable();
             */
@@ -80,7 +80,7 @@ void SBUSE::SetOffline()
         _log(SOV__DEBUG, "- STATE CHANGE - This system has %u SBUs installed in the total of %u stargates. The TCU is no longer vulnerable to attack.", (int)GetSBUs(), (int)GetGates());
         // Make the TCU invulnerable
         /*
-        for (auto &cur : m_system->GetOperationalStatics())
+        for (auto& cur : m_system->GetOperationalStatics())
             if (cur.second->IsTCUSE())
                 cur.second->GetTCUSE()->SetOnline();
             */
@@ -123,7 +123,7 @@ void SBUSE::MarkContested(uint32 systemID, bool contested)
 
     std::vector<Client *> list;
     m_system->GetClientList(list);
-    for (auto &cur : list)
+    for (auto& cur : list)
         if ((cur != nullptr) and cur->IsInSpace()) {
             PyIncRef(data);
             cur->SendNotification("ProcessSovStatusChanged", "clientID", &data);
@@ -146,7 +146,7 @@ float SBUSE::GetSBUs()
 {
     int numberOfSBUs = 0;
     /*
-    for (auto &cur : m_system->GetOperationalStatics())
+    for (auto& cur : m_system->GetOperationalStatics())
         if (cur.second->IsSBUSE())  {
             //Only increment the number of SBUs if they are online
             if (cur.second->GetSBUSE()->GetState() == EVEPOS::StructureState::Online)

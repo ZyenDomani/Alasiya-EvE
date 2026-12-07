@@ -663,7 +663,7 @@ bool PyTuple::visit(PyVisitor& v) const {
 }
 
 void PyTuple::clear() {
-    for (auto &cur : items)
+    for (auto& cur : items)
         PySafeDecRef(cur);
 
     items.clear();
@@ -720,7 +720,7 @@ bool PyList::visit(PyVisitor& v) const
 }
 
 void PyList::clear() {
-    for (auto &cur : items)
+    for (auto& cur : items)
         PySafeDecRef(cur);
     items.clear();
 }

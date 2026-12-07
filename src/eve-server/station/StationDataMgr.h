@@ -8,9 +8,7 @@
   *
   */
 
-
-#ifndef _EVE_SERVER_STATION_DATAMANAGER_H__
-#define _EVE_SERVER_STATION_DATAMANAGER_H__
+#pragma once
 
 
 #include "../eve-server.h"
@@ -54,9 +52,9 @@ protected:
 
 
 private:
-    std::map<int8, int32>                               m_serviceMask;          // operationID/serviceMask
-    std::map<uint32, StationData>                       m_stationData;          // stationID/data
-    std::map<uint32, PyObject*>                         m_stationPyData;        // stationID/data
+    std::unordered_map<int8, int32>                    m_serviceMask;          // operationID/serviceMask
+    std::unordered_map<uint32, StationData>            m_stationData;          // stationID/data
+    std::unordered_map<uint32, PyObject*>              m_stationPyData;        // stationID/data
 
     std::multimap<uint32, OfficeData>                   m_stationOfficeData;    // stationID/data
 
@@ -67,6 +65,3 @@ private:
 //Singleton
 #define stDataMgr \
     ( StationDataMgr::get() )
-
-
-#endif  // _EVE_SERVER_STATION_DATAMANAGER_H__

@@ -83,7 +83,7 @@ void TCUSE::SetOnline()
 
     std::vector<Client*> list;
     m_system->GetClientList(list);
-    for (auto &cur : list)
+    for (auto& cur : list)
         if ((cur != nullptr) and cur->IsInSpace()) {
             cur->SendNotification("ProcessSovStatusChanged", "clientID", &data);
             _log(SOV__DEBUG, "ProcessSovStatusChanged sent to %s (%u)", cur->GetName(), cur->GetCharID());
@@ -106,7 +106,7 @@ void TCUSE::SetOffline()
 
     std::vector<Client*> list;
     m_system->GetClientList(list);
-    for (auto &cur : list)
+    for (auto& cur : list)
         if ((cur != nullptr) and cur->IsInSpace()) {
             PyIncRef(data);
             cur->SendNotification("ProcessSovStatusChanged", "clientID", &data);

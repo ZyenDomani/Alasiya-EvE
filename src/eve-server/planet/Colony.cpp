@@ -165,7 +165,7 @@ void Colony::Load()
 
     LoadPlants();
 
-    for (auto &cur : ccData->routes) {
+    for (auto& cur : ccData->routes) {
         m_srcRoutes.emplace(cur.second.srcPinID, cur.second);
         m_destRoutes.emplace(cur.second.destPinID, cur.second);
     }
@@ -194,7 +194,7 @@ void Colony::Process() {
 
     if (m_toUpdate) {
         // this will loop thru updated pins to send to client for refresh
-        for (auto &cur : ccData->pins) {
+        for (auto& cur : ccData->pins) {
             // has this pin's data been updated since last save?
             if (cur.second.update) {
                 pPinList->AddItemInt(cur.first);
@@ -223,7 +223,7 @@ uint32 Colony::GetOwner() {
 }
 
 void Colony::LoadPlants() {
-    for (auto &cur: ccData->pins) {
+    for (auto& cur: ccData->pins) {
         // set proc time on load
         if (cur.second.isCommandCenter) {
             m_procTime = cur.second.lastRunTime;
@@ -282,12 +282,12 @@ void Colony::LoadPlants() {
 void Colony::AbandonColony()
 {
     /** @todo  go thru entire pinMap and delete each itemRef to remove pin/link contents from db. */
-    for (auto &cur : ccData->pins) {
+    for (auto& cur : ccData->pins) {
         m_db.RemovePin(cur.first);
         m_db.RemoveContents(cur.first);
         sItemFactory.RemoveItem(cur.first);
     }
-    for (auto &cur : ccData->links) {
+    for (auto& cur : ccData->links) {
         m_db.RemovePin(cur.first);
         sItemFactory.RemoveItem(cur.first);
     }
@@ -456,7 +456,7 @@ void Colony::CreateRoute(int16 routeID, uint16 typeID, int32 qty, PyList* path) 
     if (tempPinIDs.size() > 0) {
         std::list<uint32> list2;
         std::unordered_map<uint32, uint32>::iterator itr;
-        for (auto &cur : list1) {
+        for (auto& cur : list1) {
             if (IsTempPinID(cur)) {
                 itr = tempPinIDs.find(cur);
                 if (itr != tempPinIDs.end())
@@ -927,7 +927,7 @@ PyDict* Colony::TransferCommodities(uint32 srcID, uint32 destID, std::map< uint1
      */
 
     // capacities are checked in client.  proceed with xfer
-    for (auto &cur : items) {
+    for (auto& cur : items) {
         std::map<uint16, uint32>::iterator srcItemItr = srcItr->second.contents.find(cur.first);
         std::map<uint16, uint32>::iterator destItemItr = destItr->second.contents.find(cur.first);
         if (srcItemItr != srcItr->second.contents.end()) {
@@ -1054,7 +1054,7 @@ PyRep* Colony::LaunchCommodities(uint32 pinID, std::map< uint16, uint32 >& items
      */
     uint8 count = 0;
     double cost = 0;
-    for (auto &cur : items) {
+    for (auto& cur : items) {
         std::map<uint16, uint32>::iterator cont = pinItr->second.contents.find(cur.first);
         if (cont != pinItr->second.contents.end()) {
             if (cont->second >= cur.second) {
@@ -1156,7 +1156,7 @@ void Colony::PlanetXfer(uint32 spaceportPinID, std::map< uint32, uint16 >& impor
     InventoryItemRef iRef;
     std::map<uint16, uint32>::iterator itr;
     // import
-    for (auto &cur : importItems) {
+    for (auto& cur : importItems) {
         // xfer real item to virtual
         iRef = sItemFactory.GetItemRef(cur.first);
         if (iRef.get() == nullptr) {
@@ -1211,7 +1211,7 @@ void Colony::PlanetXfer(uint32 spaceportPinID, std::map< uint32, uint16 >& impor
     // reset cost for export taxes
     cost = 0;
     // export
-    for (auto &cur : exportItems) {
+    for (auto& cur : exportItems) {
         std::map<uint16, uint32>::iterator cont = pinItr->second.contents.find(cur.first);
         if (cont != pinItr->second.contents.end()) {
             if (cont->second > cur.second) {
@@ -1291,7 +1291,7 @@ PyTuple* Colony::GetPins(bool live/*false*/) {
     uint8 index = 0;
     PyTuple* pins(new PyTuple(ccData->pins.size()));
 
-    for (auto &cur : ccData->pins) {
+    for (auto& cur : ccData->pins) {
         PyDict* dict = new PyDict();
         //  required for all pins
         dict->SetItem("id", new PyInt(cur.first));
@@ -1310,7 +1310,7 @@ PyTuple* Colony::GetPins(bool live/*false*/) {
         // begin pin-specific data
         PyDict* contents = new PyDict();
         if (cur.second.isStorage) {
-            for (auto &cur2 : cur.second.contents)
+            for (auto& cur2 : cur.second.contents)
                 contents->SetItem(new PyInt(cur2.first), new PyInt(cur2.second));
         }
         // required for all pins
@@ -1348,7 +1348,7 @@ PyTuple* Colony::GetPins(bool live/*false*/) {
                 dict->SetItem("programType", PyStatic.NewNone());
             }
             PyList* list(new PyList());
-            for (auto &head : ecuItr->second.heads) {
+            for (auto& head : ecuItr->second.heads) {
                 PyTuple* tuple = new PyTuple(3);
                     tuple->SetItem(0, new PyInt(head.first));
                     tuple->SetItem(1, new PyFloat(head.second.latitude));
@@ -1366,7 +1366,7 @@ PyTuple* Colony::GetPins(bool live/*false*/) {
 PyTuple* Colony::GetLinks() {
     uint8 index = 0;
     PyTuple* links = new PyTuple(ccData->links.size());
-    for (auto &cur : ccData->links) {
+    for (auto& cur : ccData->links) {
         PyDict* dict = new PyDict();
             dict->SetItem("linkID", new PyInt(cur.first));                 // this is link itemID
             dict->SetItem("endpoint1", new PyInt(cur.second.endpoint1));
@@ -1382,14 +1382,14 @@ PyTuple* Colony::GetRoutes() {
     uint8 index = 0;
     PyTuple* routes = new PyTuple(ccData->routes.size());
 
-    for (auto &cur : ccData->routes) {
+    for (auto& cur : ccData->routes) {
         PyDict* dict = new PyDict();
             dict->SetItem("routeID", new PyInt(cur.first));                 // this is routeID (low number - assigned by client)
             dict->SetItem("commodityTypeID", new PyInt(cur.second.commodityTypeID));
             dict->SetItem("commodityQuantity", new PyInt(cur.second.commodityQuantity));
 
         PyList* list = new PyList();
-        for (auto &cur2 : cur.second.path)                               // path of pinIDs this route will follow
+        for (auto& cur2 : cur.second.path)                               // path of pinIDs this route will follow
             list->AddItem(new PyInt(cur2));
         dict->SetItem("path", list);                                    // list of paths on this route
         routes->SetItem(index++, new PyObject("util.KeyVal", dict));
@@ -1399,7 +1399,7 @@ PyTuple* Colony::GetRoutes() {
 
 PyRep* Colony::GetColony() {
     if (m_newHead) {
-        for (auto &cur : tempECUs) {
+        for (auto& cur : tempECUs) {
             std::unordered_map<uint32, PI::ECU>::iterator ecuItr = ccData->ecus.find(cur);
             if (ecuItr != ccData->ecus.end()) {
                 m_db.SaveHeads(m_colonyID, m_client->GetCharacterID(), cur, ecuItr->second.heads);
@@ -1494,7 +1494,7 @@ void Colony::ProcessECUs() {
     std::unordered_map<uint32, PI::PinData>::iterator ecuPinItr;
     // either plant or storage {itemID, data}
     std::unordered_map<uint32, PI::PinData>::iterator destPinItr;
-    for (auto &ecu : ccData->ecus) {
+    for (auto& ecu : ccData->ecus) {
         if (is_log_enabled(COLONY__DEBUG))
             _log(COLONY__DEBUG, "Colony::ProcessECUs() - Start Processing %s(%u).", \
                     sPIDataMgr.GetPinName(ecu.first), ecu.first);
@@ -1844,7 +1844,7 @@ void Colony::ProcessPlants() {
                 }
 
                 tempCycles = cycles;
-                for (auto &mats : plantItr->second.data.inputs) {
+                for (auto& mats : plantItr->second.data.inputs) {
                     // loop thru Schematic inputs to verify all required mats are present
                     itemItr = destPinItr->second.contents.find(mats.first);
                     if (itemItr == destPinItr->second.contents.end()) {

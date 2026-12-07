@@ -55,7 +55,7 @@ int BubbleManager::Initialize() {
 }
 
 void BubbleManager::clear() {
-    for (auto &cur : m_bubbles)
+    for (auto& cur : m_bubbles)
         SafeDelete(cur);
 
     sLog.Warning("        BubbleMgr", "Bubble Manager has been closed." );
@@ -66,7 +66,7 @@ void BubbleManager::Process() {
 
     bool bump = sConfig.cosmic.BumpEnabled;
     // this needs to be fast
-    for (auto &cur : m_bubbles) {
+    for (auto& cur : m_bubbles) {
         // process each bubble for spawns
         cur->Process();
         //process collisions
@@ -348,7 +348,7 @@ uint32 BubbleManager::GetBubbleCount(uint32 systemID) {
 
 void BubbleManager::GetBubbleCenterMarkers(std::vector<CosmicSignature>& anom) {
     ContainerSE* cSE = nullptr;
-    for (auto &cur : m_sysBubbleMap) {
+    for (auto& cur : m_sysBubbleMap) {
         cSE = cur.second->GetCenterMarker();
         if (cSE == nullptr)
             continue;
@@ -397,12 +397,12 @@ void BubbleManager::GetBubbleCenterMarkers(uint32 systemID, std::vector<CosmicSi
 
 
 void BubbleManager::MarkCenters() {
-    for (auto &cur : m_sysBubbleMap)
+    for (auto& cur : m_sysBubbleMap)
         cur.second->MarkCenter();
 }
 
 void BubbleManager::RemoveMarkers() {
-    for (auto &cur : m_sysBubbleMap)
+    for (auto& cur : m_sysBubbleMap)
         cur.second->RemoveMarkers();
 }
 

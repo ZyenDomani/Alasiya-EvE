@@ -146,7 +146,8 @@ public:
     void AbortCycle()                                   { m_ModuleManager->AbortCycle(); }
     bool IsActive()                                     { return m_isActive; }
     bool IsDocking()                                    { return m_isDocking; }
-    void SetDocked()                                    { m_isDocking = false; }
+    bool IsUnDocking()                                  { return m_isUnDocking; }
+    void SetDocked()                                    { m_isDocking = false; m_isUnDocking = false; }
     InventoryItemRef GetTargetRef()                     { return m_targetRef; }
     void ClearTargetRef()                               { m_targetRef = InventoryItemRef(); }
     // this is for repairing modules with nanite paste
@@ -284,6 +285,7 @@ private:
     bool m_isActive;
     bool m_isPopped;
     bool m_isDocking;
+    bool m_isUnDocking;
 };
 
 /**

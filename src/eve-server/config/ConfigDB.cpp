@@ -32,7 +32,7 @@ PyRep *ConfigDB::GetMultiOwnersEx(const std::vector<int32> &entityIDs) {
     // separate list of ids into respective groups
     std::vector<int32> player, corp, ally, owner, npc, station;
 
-    for (auto &cur : entityIDs) {
+    for (auto& cur : entityIDs) {
         if (IsCorpID(cur)) {
             corp.push_back(cur);
         } else if (IsAllianceID(cur)) {
@@ -180,7 +180,7 @@ PyRep *ConfigDB::GetMultiLocationsEx(const std::vector<int32> &entityIDs) {
     asteroidItems.clear();
     */
 
-    for (auto &cur : entityIDs) {
+    for (auto& cur : entityIDs) {
         if (IsStaticItem(cur)) {
             staticItems.push_back(cur);
         } else if (IsAsteroidID(cur)) {

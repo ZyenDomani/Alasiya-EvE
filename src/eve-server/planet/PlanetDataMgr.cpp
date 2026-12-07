@@ -203,7 +203,7 @@ int32 PlanetDataMgr::CalculateEcuYield(PlanetSE* pSE, uint16 cycles, std::string
     // Loop through your 15-minute segments progressively to simulate depletion curves
     for (uint16 cycle = 0; cycle < cycles; ++cycle) {
         // Run through the active heads for this ECU pin and execute the math
-        for (auto &head : heads) {
+        for (auto& head : heads) {
             // 1. Evaluate the dynamic coordinate density at this step
             float currentLocalDensity = sPlanetDataMgr.EvaluatePointDensityWithDepletion(
                 resourceBuffer,

@@ -137,7 +137,7 @@ Client::~Client() {
     m_loaded = false;
 
     // LSC logout
-    for (auto &cur : m_channels)
+    for (auto& cur : m_channels)
         cur->LeaveChannel(this);
 
     if (m_char.get() != nullptr) {   // we have valid character
@@ -186,7 +186,7 @@ Client::~Client() {
     // remove char from entitylist
     sEntityMgr.RemovePlayer(this);
 
-    for (auto &cur : m_bindSet)
+    for (auto& cur : m_bindSet)
         m_services.ClearBoundObject(cur);
 
     SafeDelete(pShipSE);
@@ -268,10 +268,6 @@ bool Client::SelectCharacter(int32 charID/*0*/) {
     m_char->SetLoginTime();
     m_char->SetClient(this);
     m_char->SkillQueueLoop(false);
-    if (sDataMgr.IsStation(m_locationID))
-        m_char->ApplyImplantFX();
-
-    SetStateTimer(Player::State::Login, Player::Timer::Login);
 
     // register with our system manager AFTER character is constructed and initialized
     m_system->AddClient(this, true);
@@ -297,20 +293,23 @@ bool Client::SelectCharacter(int32 charID/*0*/) {
     }
 
     m_ship->SetPlayer(this);
+    // set ship cap and shields to full
+    m_ship->SetShipShield(1.0);
+    m_ship->SetShipCapacitorLevel(1.0);
 
-    Vector3d pos(NULL_ORIGIN);
-    if (sDataMgr.IsSolarSystem(m_locationID))
+    Vector3d pos = NULL_ORIGIN;
+    if (sDataMgr.IsStation(m_locationID)) {
+        stDataMgr.GetStationData(m_locationID, m_stationData);
+        m_char->ApplyImplantFX();
+    } else if (sDataMgr.IsSolarSystem(m_locationID)) {
         pos = m_ship->position();
+    }
 
     MoveToLocation(m_locationID, pos);
 
     if (sDataMgr.IsSolarSystem(m_locationID)) {
-        CreateShipSE();
-        m_system->AddEntity(pShipSE);
-        UpdateNewShip();
+        SetBallPark();
         WarpIn();
-        // if we are in space, everything is set up at this point, so set ballpark
-       // pShipSE->SystemMgr()->SendBallPark(pShipSE);
     } else {
         if (m_ship->typeID() == EVEDB::invTypes::Capsule) {
             if (sConfig.server.NoobShipCheck) {
@@ -329,6 +328,7 @@ bool Client::SelectCharacter(int32 charID/*0*/) {
     // load char LPs
     //m_lpMap
 
+    // loading is done.
     m_loaded = true;
 
     // update account online status, increase login count, set last login timestamp
@@ -339,14 +339,9 @@ bool Client::SelectCharacter(int32 charID/*0*/) {
     CharacterDB::SetCharacterOnlineStatus(charID, true);
     sItemFactory.UnsetUsingClient();
 
-    //SetStateTimer(Player::State::Login, Player::Timer::Login);
-
-    // set ship cap and shields to full
-    m_ship->SetShipShield(1.0);
-    m_ship->SetShipCapacitorLevel(1.0);
+    SetStateTimer(Player::State::Login, Player::Timer::Login);
 
     // send MOTD and server data to 'local' chat channel
-    // this doesnt work right with lsc update
     m_services.lsc_service->SendServerMOTD(this);
 
     return true;
@@ -384,59 +379,61 @@ void Client::ProcessClient() {
     }
     */
     if (sDataMgr.IsStation(m_locationID)) {
-        if (m_stateTimer.Enabled())
-            if (m_stateTimer.Check(false)) {
-                m_stateTimer.Disable();
-                switch (m_clientState) {
-                    case Player::State::Login: {
-                        _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Login");
-                        m_login = false;
-                    } break;
-                    case Player::State::Idle: {
-                        _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Idle");
-                    } break;
-                    case Player::State::Logout: {
-                        _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Logout");
-                    } break;
-                    case Player::State::Killed: {
-                        _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Killed");
-                    } break;
-                }
-                m_clientState = Player::State::Idle;
-                _log(AUTOPILOT__TRACE, "ProcessClient()::IsDocked() - m_clientState set to Idle");
+        if (m_stateTimer.Enabled() and m_stateTimer.Check(false)) {
+            m_stateTimer.Disable();
+            switch (m_clientState) {
+                case Player::State::Login: {
+                    _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Login");
+                    m_login = false;
+                    m_clientState = Player::State::Idle;
+                } break;
+                case Player::State::Undock: {
+                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Undock");
+                    MoveToLocation(m_systemData.systemID, m_dockPoint);
+                    CreateShipSE();
+                    UpdateNewShip();
+                } break;
+                case Player::State::Idle: {
+                    _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Idle");
+                } break;
+                case Player::State::Logout: {
+                    _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Logout");
+                    m_clientState = Player::State::Idle;
+                } break;
+                case Player::State::Killed: {
+                    _log(CLIENT__TIMER, "ProcessClient()::IsDocked()::CheckState():  case: Killed");
+                    m_clientState = Player::State::Idle;
+                } break;
+                default: {
+                    _log(AUTOPILOT__TRACE, "ProcessClient()::IsDocked() - m_clientState set to Idle");
+                    m_clientState = Player::State::Idle;
+                } break;
+
             }
+        }
         if (sConfig.debug.UseProfiling)
             sProfiler.AddTime(Profile::Type::client, GetProfileTime() - m_profileStartTime);
         return;
     }
 
-    if (pShipSE == nullptr) {
-        sLog.Error("ProcessClient()","%s: InSpace with no shipSE.  LocationID %u", m_char->name(), m_locationID);
-        SendErrorMsg("Your ship isn't registered in the system properly.  Try docking or relogging.");
-        return;
+    if (m_invulTimer.Enabled() and m_invulTimer.Check(false)) {
+        _log(CLIENT__TIMER, "ProcessClient():  SetInvul to false for %s(%u)", m_char->name(), m_char->itemID());
+        m_invulTimer.Disable();
+        m_invul = false;
+        //pShipSE->GetMoveData()->SetUndocking(false);
     }
 
-    if (m_invulTimer.Enabled()/*m_invul*/)
-        if (m_invulTimer.Check(false)) {
-            _log(CLIENT__TIMER, "ProcessClient():  SetInvul to false for %s(%u)", m_char->name(), m_char->itemID());
-            m_invulTimer.Disable();
-            m_invul = false;
-            pShipSE->GetMoveData()->SetUndocking(false);
-        }
+    if (m_scanTimer.Enabled() and m_scanTimer.Check(false)) {
+        _log(CLIENT__TIMER, "ProcessClient():  Scan Timer hit for %s(%u).", m_char->name(), m_char->itemID());
+        m_scanTimer.Disable();
+        m_scan->ProcessScan(m_scanProbe);
+    }
 
-    if (m_scanTimer.Enabled())
-        if (m_scanTimer.Check(false)) {
-            _log(CLIENT__TIMER, "ProcessClient():  Scan Timer hit for %s(%u).", m_char->name(), m_char->itemID());
-            m_scanTimer.Disable();
-            m_scan->ProcessScan(m_scanProbe);
-        }
-
-    if (m_ballparkTimer.Enabled())
-        if (m_ballparkTimer.Check(false)) {
-            _log(CLIENT__TIMER, "ProcessClient():  Ballpark Timer hit for %s(%u).", m_char->name(), m_char->itemID());
-            m_ballparkTimer.Disable();
-            SetBallPark();
-        }
+    if (m_ballparkTimer.Enabled() and m_ballparkTimer.Check(false)) {
+        _log(CLIENT__TIMER, "ProcessClient():  Ballpark Timer hit for %s(%u).", m_char->name(), m_char->itemID());
+        m_ballparkTimer.Disable();
+        SetBallPark();
+    }
 /*
  if (pShipSE->GetMoveData()->IsCloaked())
         if (m_cloakTimer.Check(false)) {
@@ -447,106 +444,112 @@ void Client::ProcessClient() {
             //_log(AUTOPILOT__TRACE, "ProcessClient() - Cloaked - m_clientState set to Idle");
         }*/
 
-    if (m_uncloak)
-        if (m_uncloakTimer.Check(false)) {
-            _log(CLIENT__TIMER, "ProcessClient():  SetUncloak to false for %s(%u)", m_char->name(), m_char->itemID());
-            m_uncloakTimer.Disable();
-            m_uncloak = false;
-        }
+    if (m_uncloak and m_uncloakTimer.Check(false)) {
+        _log(CLIENT__TIMER, "ProcessClient():  SetUncloak to false for %s(%u)", m_char->name(), m_char->itemID());
+        m_uncloakTimer.Disable();
+        m_uncloak = false;
+    }
 
     if (m_stateTimer.Enabled() and m_stateTimer.Check(false)) {
-            _log(CLIENT__TIMER, "ProcessClient(): state timer hit.  current state time is %ums", m_stateTimer.GetCurrentTime());
-            m_stateTimer.Disable();
-            switch (m_clientState) {
-                case Player::State::Idle: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Idle");
-                    // this shouldnt hit...error
+        _log(CLIENT__TIMER, "ProcessClient(): state timer hit.  current state time is %ums", m_stateTimer.GetCurrentTime());
+        m_stateTimer.Disable();
+        switch (m_clientState) {
+            case Player::State::Idle: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Idle");
+                // this shouldnt hit...error
+            } break;
+            case Player::State::Dock: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Dock");
+                DockToStation();
+            } break;
+            case Player::State::Undock: {
+                sLog.Error("Client::Process", "InSpace and calling Undock.");
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Undock");
+                SetBallPark();
+                m_clientState = Player::State::Idle;
+            } break;
+            case Player::State::Killed: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Killed");
+                // live does NOT resend destiny state when killed.  see csBoard notes.
+                SendSessionChange();
+                m_clientState = Player::State::Idle;
+            } break;
+            case Player::State::Board: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Board");
+                // calling OnSessionChanged() in client with shipid in change will update ego with new ship.
+                // NOTE: all items must be in same bubble.
+                SendSessionChange();
+                m_clientState = Player::State::Idle;
+            } break;
+            case Player::State::Login: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Login");
+                SetBallPark();
+                m_login = false;
+                m_clientState = Player::State::Idle;
+                m_ship->GetModuleManager()->UpdateChargeQty();  //  <<<< huge hack here....cant find another way to do it yet.
                 } break;
-                case Player::State::Dock: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Dock");
-                    DockToStation();
-                } break;
-                case Player::State::Undock: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Undock");
-                    SetBallPark();
-                    m_clientState = Player::State::Idle;
-                } break;
-                case Player::State::Killed: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Killed");
-                    // live does NOT resend destiny state when killed.  see csBoard notes.
-                    SendSessionChange();
-                    m_clientState = Player::State::Idle;
-                } break;
-                case Player::State::Board: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Board");
-                    // calling OnSessionChanged() in client with shipid in change will update ego with new ship.
-                    // NOTE: all items must be in same bubble.
-                    SendSessionChange();
-                    m_clientState = Player::State::Idle;
-                } break;
-                case Player::State::Login: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Login");
-                    SetBallPark();
-                    m_login = false;
-                    m_clientState = Player::State::Idle;
-                    m_ship->GetModuleManager()->UpdateChargeQty();  //  <<<< huge hack here....cant find another way to do it yet.
-                    } break;
-                case Player::State::Jump: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Jump");
-                    ExecuteJump();
-                } break;
-                case Player::State::DriveJump: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: DriveJump");
-                    ExecuteDriveJump();
-                } break;
-                case Player::State::WormholeJump: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: WormholeJump");
-                    ExecuteWormholeJump();
-                } break;
-                case Player::State::Logout: {
-                    _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Logout");
-                    // can we use this to allow WarpOut?
-                } break;
-                default: {
-                    sLog.Error("ProcessClient()","%s: State timer expired with invalid state: %s.", m_char->name(), GetStateName(m_clientState).c_str());
-                    //SendErrorMsg("Server Error - Move not initalized properly.  You may need to relog.");
-                } break;
-            }
+            case Player::State::GateJump: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Jump");
+                ExecuteJump();
+            } break;
+            case Player::State::DriveJump: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: DriveJump");
+                ExecuteDriveJump();
+            } break;
+            case Player::State::WormholeJump: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: WormholeJump");
+                ExecuteWormholeJump();
+            } break;
+            case Player::State::Logout: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Logout");
+                // can we use this to allow WarpOut?
+            } break;
+            default: {
+                sLog.Error("ProcessClient()","%s: State timer expired with invalid state: %s.", m_char->name(), GetStateName(m_clientState).c_str());
+                //SendErrorMsg("Server Error - Move not initalized properly.  You may need to relog.");
+            } break;
         }
+    }
+/*
+    if (pShipSE == nullptr) {
+        sLog.Error("ProcessClient()","%s: InSpace with no shipSE.  LocationID %u", m_char->name(), m_locationID);
+        SendErrorMsg("Your ship isn't registered in the system properly.  Try docking or relogging.");
+        return;
+    }*/
 
     // only set for location change
-    if (m_fleetTimer.Enabled())
-        if (m_fleetTimer.Check(false)) {
-            m_fleetTimer.Disable();
-            BoostData bData = BoostData();
-            if (IsSquadID(m_squad)) {
-                SquadData sData = SquadData();
-                sFltSvc.GetSquadData(m_squad, sData);
-                if ((sData.leader != nullptr) and (sData.booster != nullptr))
-                    if ((sData.leader->IsInSpace()) and (sData.booster->IsInSpace()))
-                        bData = sData.boost;
-            } else if (IsWingID(m_wing)) {
-                WingData wData = WingData();
-                sFltSvc.GetWingData(m_wing, wData);
-                if ((wData.leader != nullptr) and (wData.booster != nullptr))
-                    if ((wData.leader->IsInSpace()) and (wData.booster->IsInSpace()))
-                        bData = wData.boost;
-            } else if (IsFleetID(m_fleet)) {
-                FleetData fData = FleetData();
-                sFltSvc.GetFleetData(m_fleet, fData);
-                if ((fData.leader != nullptr) and (fData.booster != nullptr))
-                    if ((fData.leader->IsInSpace()) and (fData.booster->IsInSpace())) {
-                        CharacterRef bRef = fData.booster->GetChar();
-                        bData.leader    = fData.leader->GetChar()->GetSkillLevel(EvESkill::Leadership);
-                        bData.armored   = bRef->GetSkillLevel(EvESkill::ArmoredWarfare);
-                        bData.info      = bRef->GetSkillLevel(EvESkill::InformationWarfare);
-                        bData.mining    = bRef->GetSkillLevel(EvESkill::MiningForeman);
-                        bData.siege     = bRef->GetSkillLevel(EvESkill::SiegeWarfare);
-                        bData.skirmish  = bRef->GetSkillLevel(EvESkill::SkirmishWarfare);
-                    }
-            }
-            pShipSE->ApplyBoost(bData);
+    if (m_fleetTimer.Enabled() and m_fleetTimer.Check(false)) {
+        m_fleetTimer.Disable();
+        BoostData bData = BoostData();
+        if (IsSquadID(m_squad)) {
+            SquadData sData = SquadData();
+            sFltSvc.GetSquadData(m_squad, sData);
+            if ((sData.leader != nullptr) and (sData.booster != nullptr))
+                if ((sData.leader->IsInSpace()) and (sData.booster->IsInSpace()))
+                    bData = sData.boost;
+        } else if (IsWingID(m_wing)) {
+            WingData wData = WingData();
+            sFltSvc.GetWingData(m_wing, wData);
+            if ((wData.leader != nullptr) and (wData.booster != nullptr))
+                if ((wData.leader->IsInSpace()) and (wData.booster->IsInSpace()))
+                    bData = wData.boost;
+        } else if (IsFleetID(m_fleet)) {
+            FleetData fData = FleetData();
+            sFltSvc.GetFleetData(m_fleet, fData);
+            if ((fData.leader != nullptr) and (fData.booster != nullptr))
+                if ((fData.leader->IsInSpace()) and (fData.booster->IsInSpace())) {
+                    CharacterRef bRef = fData.booster->GetChar();
+                    bData.leader    = fData.leader->GetChar()->GetSkillLevel(EvESkill::Leadership);
+                    bData.armored   = bRef->GetSkillLevel(EvESkill::ArmoredWarfare);
+                    bData.info      = bRef->GetSkillLevel(EvESkill::InformationWarfare);
+                    bData.mining    = bRef->GetSkillLevel(EvESkill::MiningForeman);
+                    bData.siege     = bRef->GetSkillLevel(EvESkill::SiegeWarfare);
+                    bData.skirmish  = bRef->GetSkillLevel(EvESkill::SkirmishWarfare);
+                }
         }
+
+        pShipSE->ApplyBoost(bData);
+    }
 
     if (sConfig.debug.UseProfiling)
         sProfiler.AddTime(Profile::Type::client, GetProfileTime() - m_profileStartTime);
@@ -619,15 +622,26 @@ void Client::MoveToLocation(uint32 locationID, const Vector3d& pt) {
         return;
     }
 
-    if (!m_login and (m_locationID == locationID) and !sDataMgr.IsStation(locationID)) {
-        _log(PLAYER__WARNING, "MoveToLocation() - m_locationID == location");
-        // This is a simple movement
-        SetDestiny(pt, true);
-        return;
+    if (!m_login and !sDataMgr.IsStation(locationID)) {
+        if (m_locationID == locationID) {
+            _log(PLAYER__WARNING, "MoveToLocation() - m_locationID == location");
+            // This is a simple movement
+            m_ship->SetPosition(pt);
+            if (pShipSE == nullptr) {
+                CreateShipSE();
+                UpdateNewShip();
+                m_system->AddEntity(pShipSE);
+            }
+
+            return;
+        } else {
+            // not login, new location is space, existing location is station.  update guestlist
+            CharNoLongerInStation();
+        }
     }
 
     bool count = m_login;
-    bool wasDocked = sDataMgr.IsStation(m_locationID);
+
     m_locationID = locationID;
     // get data for new system.  this checks for stationID sent as locationID, so is safe here.
     sDataMgr.GetSystemData(m_locationID, m_systemData);
@@ -639,12 +653,6 @@ void Client::MoveToLocation(uint32 locationID, const Vector3d& pt) {
         //we have different m_system
         _log(PLAYER__WARNING, "MoveToLocation() - current m_system is %s, systemData is for %s, m_system->GetID(%u) != locationID(%u)", \
                     m_system->GetName(), m_systemData.name.c_str(), m_system->GetID(), m_locationID);
-        // if docked, update guestlist
-        if (wasDocked) {
-            CharNoLongerInStation();
-            wasDocked = false;  // dont update station again on this call (redundant check later in this method)
-        }
-
         // remove from current system before resetting system vars
         m_system->RemoveEntity(pShipSE);
         m_system->RemoveClient(this, (count = true), IsJump());
@@ -673,7 +681,6 @@ void Client::MoveToLocation(uint32 locationID, const Vector3d& pt) {
 
     if (sDataMgr.IsStation(m_locationID)) {
         _log(PLAYER__WARNING, "MoveToLocation() - Character %s (%u) Docked in %u.", m_char->name(), m_char->itemID(), m_locationID);
-        stDataMgr.GetStationData(m_locationID, m_stationData);
         char ci[45];
         snprintf(ci, sizeof(ci), "Docked: %s(%u)", GetName(), m_char->itemID());
         m_ship->SetCustomInfo(ci);
@@ -706,22 +713,10 @@ void Client::MoveToLocation(uint32 locationID, const Vector3d& pt) {
             LoadStationHangar(m_locationID);
 
         CharNowInStation();
-        DestroyShipSE();
-        m_bubbleWait = false;
     } else {
         _log(PLAYER__WARNING, "MoveToLocation() - Character %s(%u) InSpace in %u. (setState %s, beyonce %s)", \
                 m_char->name(), m_char->itemID(), m_locationID, m_setStateSent ? "true" : "false", \
                 m_beyonce ? "true" : "false");
-        if (!m_login) {
-            // this is set elsewhere for login
-            char ci[45];
-            snprintf(ci, sizeof(ci), "InSpace: %s(%u)", GetName(), m_char->itemID());
-            m_ship->SetCustomInfo(ci);
-        }
-
-        // if docked, update guestlist
-        if (wasDocked)
-            CharNoLongerInStation();
 
         if (IsFleetID(m_fleet)) {
             m_fleetTimer.Start(Player::Timer::Fleet);
@@ -746,13 +741,16 @@ void Client::MoveToLocation(uint32 locationID, const Vector3d& pt) {
         if (m_char->flag() != flagPilot)
             m_char->Move(m_shipId, flagPilot, true);
 
+        if (!m_login) {
+            // this is set elsewhere for login
+            char ci[45];
+            snprintf(ci, sizeof(ci), "InSpace: %s(%u)", GetName(), m_char->itemID());
+            m_ship->SetCustomInfo(ci);
+            m_ship->SetPosition(pt);
+        }
+
         if (pShipSE != nullptr)
             pShipSE->ResetShipSystemMgr(m_system);
-
-        if (!m_login) {
-            m_ship->SetPosition(pt);
-            SetDestiny(pt);
-        }
 
         /* comment this block for later use...
          * m_systemData.radius is not populated yet, and this does weird things with ships
@@ -796,50 +794,61 @@ void Client::SetDestiny(const Vector3d& pt, bool update/*false*/) {
 
 void Client::SetBallPark() {
     _log(PLAYER__AP_TRACE, "Client::SetBallPark(): %s:%u -   State: %s, SetState: %s, Beyonce: %s", \
-            GetName(), GetCharID(), GetStateName(m_clientState).c_str(), m_setStateSent?"true":"false", m_beyonce?"true":"false");
-    m_bubbleWait = false;
-    if (pShipSE->SysBubble() == nullptr)
-        m_system->AddEntity(pShipSE);
-    if (!m_beyonce and !m_login and !pShipSE->GetMoveData()->IsUndocking()) {
-        m_bubbleWait = true;
-        //CheckBallparkTimer();
-        SetBallParkTimer(Player::Timer::Default);    // set timer 1s to wait for beyonce
-        return;
+            GetName(), GetCharID(), GetStateName(m_clientState).c_str(), m_setStateSent?"true":"false", \
+            m_beyonce?"true":"false");
+
+    if (pShipSE == nullptr) {
+        CreateShipSE();
+        UpdateNewShip();
     }
-    if (!m_setStateSent and m_beyonce) {  // MUST have beyonce before sending state data.
-        pShipSE->SystemMgr()->SendBallPark(pShipSE);
-        m_ballparkTimer.Disable();
-        if (IsGateJump()) {
+
+    MoveData* mData = pShipSE->GetMoveData();
+    mData->Clear();
+
+    m_system->AddEntity(pShipSE);
+
+    switch (m_clientState) {
+        // check for states that require more data
+        case Player::State::Undock: {
+            mData->SetUndocking(true);
+            mData->SetBallMode(Ball::Mode::GOTO);
+            mData->SetHeading(m_movePoint);
+            Vector3d velocity = m_movePoint;
+            velocity.x *=  mData->GetMaxSpeed();
+            velocity.y *=  mData->GetMaxSpeed();
+            velocity.z *=  mData->GetMaxSpeed();
+            mData->SetMyVelocity(velocity);
+            mData->SetDesiredVelocity(velocity);
+            mData->SetASF(1.0f);
+            // this sets docking and undocking to false
+            m_ship->SetDocked();
+            BallPark::GotoDirection(mData);
+        } break;
+        case Player::State::GateJump: {
             SetInvulTimer(Player::Timer::JumpInvul);
             // dont use settimer method here...(jumping ship will flash at destination)
             m_cloakTimer.Start(Player::Timer::JumpCloak);
-            m_clientState = Player::State::Idle;
-            pShipSE->SystemMgr()->SendGateActivity(m_system->GetEntityByID(m_toGateID));
+            m_system->SendGateActivity(m_system->GetEntityByID(m_toGateID));
             m_toGateID = 0;
-        }
-        if (IsDriveJump()) {
+        } break;
+        case Player::State::DriveJump: {
             SetInvulTimer(Player::Timer::JumpInvul);
-            m_clientState = Player::State::Idle;
             JumpInEffect();
-        }
-        if (IsWormholeJump()) {
+        } break;
+        case Player::State::WormholeJump: {
             SetInvulTimer(Player::Timer::JumpInvul);
             m_cloakTimer.Start(Player::Timer::JumpCloak);
-            m_clientState = Player::State::Idle;
-        }
-    }
-}
-
-void Client::CheckBallparkTimer() {
-    if (!m_ballparkTimer.Enabled()) {
-        sLog.Error("CheckBallparkTimer()", "BallPark Timer is disabled.");
-    } else {
-        sLog.Warning("CheckBallparkTimer()", "BallPark Time remaining %ums", m_ballparkTimer.GetRemainingTime());
+        } break;
     }
 
-    _log(CLIENT__TIMER, "CheckBallparkTimer():  State: %s, SetState: %s, Beyonce: %s, Login: %s", \
-            GetStateName(m_clientState).c_str(), m_setStateSent?"true":"false", \
-            m_beyonce?"true":"false", m_login?"true":"false");
+    if (!m_setStateSent and m_beyonce) {  // MUST have beyonce before sending state data.
+        m_system->SendBallPark(pShipSE);
+        m_ballparkTimer.Disable();
+        m_setStateSent = true;
+    }
+
+    m_bubbleWait = false;
+    m_clientState = Player::State::Idle;
 }
 
 void Client::SetInvul(bool invul/*false*/) {
@@ -862,19 +871,12 @@ void Client::MoveToPosition(const Vector3d &pt) {
     }
 }
 
-void Client::DockToStation() {
-    // clear effects on ship and reset char attributes
-    pShipSE->Dock();
-    // ap cleared on client side when docking.
-    m_setStateSent = false;
-    m_clientState = Player::State::Idle;
-    _log(AUTOPILOT__TRACE, "DockToStation() - m_clientState set to Idle");
-    m_bubbleWait = false;
+void Client::TryStationDocking() {
+    // get station data
+    stDataMgr.GetStationData(m_locationID, m_stationData);
+    // could have some fun here with docking msgs (found some....they're *somwehere*)
 
     Vector3d& pos = m_ship->position();
-    MoveToLocation(m_dockStationID, NULL_ORIGIN);
-
-    // this actually sends the 'docking accepted. your ship will be towed....' msg too late.
     OnDockingAccepted oda;
         oda.ship_x = pos.x;
         oda.ship_y = pos.y;
@@ -885,6 +887,23 @@ void Client::DockToStation() {
         oda.stationID = m_dockStationID;
     PyTuple* ev = oda.Encode();
     SendNotification("OnDockingAccepted", "charid", &ev);
+
+    SetStateTimer(Player::State::Dock, sConfig.world.StationDockDelay * 1000); // default @ 4sec();
+    SetAutoPilot(false);
+}
+
+void Client::DockToStation() {
+    // clear effects on ship and reset char attributes
+    pShipSE->Dock();
+    m_beyonce = false;
+    m_bubbleWait = false;
+    m_setStateSent = false;
+    DestroyShipSE();
+
+    m_clientState = Player::State::Idle;
+    _log(AUTOPILOT__TRACE, "DockToStation() - m_clientState set to Idle");
+
+    MoveToLocation(m_dockStationID, NULL_ORIGIN);
 
     // client doesn't automatically apply implants when docked
     m_char->ApplyImplantFX();
@@ -918,22 +937,13 @@ void Client::UndockFromStation() {
     }
 
     m_invul = true;
+    m_beyonce = false;
+    m_setStateSent = false;
     //set position and direction of docking ramp for later use
     m_dockPoint = m_stationData.dockPosition;
     m_movePoint = m_stationData.dockOrientation;
 
-    MoveToLocation(m_systemData.systemID, m_dockPoint);
     m_ship->Undock();   // fx processed here
-
-    assert(pShipSE != nullptr);
-    MoveData* mData = pShipSE->GetMoveData();
-    mData->SetUndocking(true);
-    mData->SetBallMode(Ball::Mode::GOTO);
-    mData->SetHeading(m_movePoint);
-    mData->SetMyVelocity(m_movePoint * mData->GetMaxSpeed());
-    mData->SetDesiredVelocity(mData->GetVelocity());
-    mData->SetUSF(1.0f);
-    mData->SetASF(1.0f);
 
     SetInvulTimer(Player::Timer::UndockInvul);
     SetStateTimer(Player::State::Undock, Player::Timer::Undock);
@@ -1365,7 +1375,7 @@ void Client::StargateJump(int32 fromGateID, int32 toGateID) {
     }
 
 
-    // this is where we can put the msgs about system closed or w/e
+    // this is where we can put the msgs about system closed or w/e  (or do we want to call sysmgr for that?)
 
     // add jump to mapDynamicData for showing in StarMap (F10)    -allan 06Mar14
     MapDB::AddJump(m_systemData.systemID);
@@ -1384,7 +1394,7 @@ void Client::StargateJump(int32 fromGateID, int32 toGateID) {
     m_moveSystemID = toData.systemID;
 
     //delay the move 4sec so they can see the JumpOut animation
-    SetStateTimer(Player::State::Jump, Player::Timer::Jumping);
+    SetStateTimer(Player::State::GateJump, Player::Timer::Jumping);
 }
 
 void Client::CynoJump(InventoryItemRef beacon) {
@@ -1505,6 +1515,7 @@ void Client::SetBallParkTimer(uint32 time/*Player::Timer::Default*/)
     if (m_ballparkTimer.Enabled())
         return;
 
+    m_setStateSent = false;
     _log(CLIENT__TIMER, "%s: Ballpark Timer set at %ums.  current state time is %ums", m_char->name(), time, m_ballparkTimer.GetCurrentTime());
     m_ballparkTimer.Start(time);
 }
@@ -1604,7 +1615,7 @@ std::string Client::GetStateName(int8 state)
 {
     switch (state) {
         case Player::State::Idle:               return "Idle";
-        case Player::State::Jump:               return "Jump";
+        case Player::State::GateJump:               return "Jump";
         case Player::State::DriveJump:          return "DriveJump";
         case Player::State::WormholeJump:       return "WormholeJump";
         case Player::State::Dock:               return "Dock";
@@ -1626,12 +1637,7 @@ void Client::RemoveStationHangar(uint32 hangarID) {
 }
 
 void Client::SetHangarLoaded(uint32 hangarID, bool set) {
-    std::map<uint32, bool>::iterator itr = m_stationHangars.find(hangarID);
-    if (itr != m_stationHangars.end()) {
-        itr->second = set;
-    } else {
-        m_stationHangars[hangarID] = set;
-    }
+    m_stationHangars[hangarID] = set;
 }
 
 bool Client::IsHangarLoaded(uint32 hangarID) {
@@ -1800,11 +1806,14 @@ void Client::CharNoLongerInStation() {
         ocnis.allianceID = (IsAllianceID(GetAllianceID()) ? new PyInt(GetAllianceID()) : PyStatic.NewNone());
         ocnis.factionID = (IsFactionID(GetWarFactionID()) ? new PyInt(GetWarFactionID()) : PyStatic.NewNone());
     PyTuple* tmp = ocnis.Encode();
-    if (tmp == nullptr)
+    if (tmp == nullptr) {
+        // delete current station data
+        m_stationData = StationData();
         return;
+    }
     std::vector<Client*> clients;
     sEntityMgr.GetStationGuestList(m_stationData.stationID, clients);
-    for (auto &cur : clients) {
+    for (auto& cur : clients) {
         PyIncRef(tmp);
         cur->SendNotification("OnCharNoLongerInStation", "stationid", &tmp); //consumed
     }
@@ -1824,7 +1833,7 @@ void Client::CharNowInStation() {
     PyTuple* tmp = ocnis.Encode();
     std::vector<Client*> clients;
     sEntityMgr.GetStationGuestList(m_locationID, clients);
-    for (auto &cur : clients) {
+    for (auto& cur : clients) {
         PyIncRef(tmp);
         cur->SendNotification("OnCharNowInStation", "stationid", &tmp);
     }
@@ -2176,10 +2185,10 @@ void Client::_SendQueuedUpdates() {
     } //else nothing to be sent ...
 
     // clear the queues now, after the packets have been sent
-    //for (auto &curUD : m_UpdateQueue)
+    //for (auto& curUD : m_UpdateQueue)
     //    PySafeDecRef(curUD);
     m_UpdateQueue->clear();
-    //for (auto &curEv : m_EventQueue)
+    //for (auto& curEv : m_EventQueue)
     //    PySafeDecRef(curEv);
     m_EventQueue->clear();
     m_packaged = false;

@@ -44,7 +44,7 @@ PyServiceMgr::PyServiceMgr(uint32 nodeID, EntityMgr& elist)
 }
 
 void PyServiceMgr::Close() {
-    for (auto &cur : m_svcList)
+    for (auto& cur : m_svcList)
         SafeDelete(cur.second);
     m_svcList.clear();
 
@@ -296,7 +296,7 @@ void PyServiceMgr::ClearBoundObject(uint32 bindID)
 
 void PyServiceMgr::BoundObjectVec(std::vector< BoundObj >& vec)
 {
-    for (auto &cur : m_boundObjects)
+    for (auto& cur : m_boundObjects)
         vec.push_back(cur.second);
 }
 

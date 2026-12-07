@@ -84,8 +84,6 @@ public:
         PyCallable_REG_CALL(BeyonceBound, CmdJumpThroughCorporationStructure);
 
         pClient->SetBeyonce(true);
-        if (pClient->IsLogin() and !pClient->IsSetStateSent())
-            pClient->SetBallPark();
     }
 
     virtual ~BeyonceBound()
@@ -141,10 +139,7 @@ PyBoundObject* BeyonceService::CreateBoundObject(Client* pClient, const PyRep* b
 
 PyResult BeyonceService::Handle_GetFormations(PyCallArgs &call) {
     // this is only called when player enters new system and calls to bind new beyonce
-    if (!call.client->IsSetStateSent()) {
-        if (call.client->GetShipSE() != nullptr)
-            call.client->GetShipSE()->SystemMgr()->SendBallPark(call.client->GetShipSE());
-    }
+    call.client->SetBallPark();
 
     return sDataMgr.GetFormations();
 }
@@ -297,7 +292,7 @@ PyResult BeyonceBound::Handle_CmdStargateJump(PyCallArgs &call) {
         return PyStatic.NewNone();
     }
 
-    Vector3d delta =  pGateSE->GetPosition() - call.client->GetShipSE()->GetPosition();
+    Vector3d delta = pGateSE->GetPosition() - call.client->GetShipSE()->GetPosition();
     double dist = delta.Length();
     dist -= pGateSE->GetRadius();
     if (dist < 2500) {
@@ -994,7 +989,7 @@ PyResult BeyonceBound::Handle_CmdDock(PyCallArgs &call) {
         return PyStatic.NewNone();
     }
 
-    //  this sets m_dockStationID for radius checks and other things
+    //  this sets m_dockStationID for radius checks and other things later
     pClient->SetDockStationID(args.arg1);
     SpaceEntity* stationSE = pClient->SystemMgr()->GetSE(args.arg1);
     if (stationSE == nullptr) {
@@ -1019,8 +1014,8 @@ PyResult BeyonceBound::Handle_CmdDock(PyCallArgs &call) {
         throw UserError("DockingApproach");
     }
 
-    pClient->SetStateTimer(Player::State::Dock, sConfig.world.StationDockDelay * 1000); // default @ 4sec();
-    pClient->SetAutoPilot(false);
+    BallPark::Stop(mData);
+    pClient->TryStationDocking();
 
     /* return error msg from this call, if applicable, else nodeid and timestamp */
     return new PyLong(GetFileTimeNow());
@@ -1044,7 +1039,7 @@ PyResult BeyonceBound::Handle_CmdAbandonLoot(PyCallArgs &call) {
     /** @todo  change ownerID to _system for all loot also!!  */
     SpaceEntity* pSE = nullptr;
     SystemManager* pSysMgr = call.client->SystemMgr();
-    for (auto &cur : arg.ints) {
+    for (auto& cur : arg.ints) {
         pSE = pSysMgr->GetSE(cur);
         if (pSE == nullptr)
             continue;

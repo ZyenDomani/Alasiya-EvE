@@ -43,7 +43,7 @@ PyResult Command_siglist(Client* pClient, CommandDB* db, PyServiceMgr* services,
     str << "There are currently %u active signals in %s(%u)<br>"; //80
     str << "aID iID bubbleID type 'Name'<br>"; //30
 
-    for (auto &sigs : sig) {
+    for (auto& sigs : sig) {
         // sysSignatures (sigID,sigItemID,dungeonType,sigName,systemID,sigTypeID,sigGroupID,scanGroupID,scanAttributeID,x,y,z)
         str << sigs.sigID.c_str() << " "  << sigs.sigItemID << " " << sigs.bubbleID << " " << pAM->GetScanGroupName(sigs.scanGroupID) << " '" << sigs.sigName.c_str() << "'<br>"; //120
     }
@@ -168,7 +168,7 @@ PyResult Command_list(Client* pClient, CommandDB* db, PyServiceMgr* services, co
     str << "Players: %u<br>"; //23
     str << "<br>"; //5
 
-    for (auto &cur : into) {
+    for (auto& cur : into) {
         if (cur.second == nullptr)
             continue;
         str << cur.first << ": ";
@@ -227,7 +227,7 @@ PyResult Command_bubblelist(Client* pClient, CommandDB* db, PyServiceMgr* servic
     str << "Players: %u<br>"; //23
     str << "<br>"; //5
 
-    for (auto &cur : into) {
+    for (auto& cur : into) {
         if (cur.second == nullptr)
             continue;
         /*  todo:  fixme
@@ -420,7 +420,7 @@ PyResult Command_beltlist(Client* pClient, CommandDB* db, PyServiceMgr* services
     std::ostringstream str;
     str << "BeltID %u has %u roids in it.<br><br>"; //40
 
-    for (auto &cur : invMap)
+    for (auto& cur : invMap)
         str << cur->GetName() << ": " << cur->GetID() << "<br>"; // 20 + 40 for name (60)
 
     int count = invMap.size();
@@ -473,7 +473,7 @@ PyResult Command_inventory(Client* pClient, CommandDB* db, PyServiceMgr* service
     if (IsSolarSystemID(inventoryID)) {
         SpaceEntity* pSE = nullptr;
         SystemManager* sMgr = pClient->SystemMgr();
-        for (auto &cur : invMap) {
+        for (auto& cur : invMap) {
             pSE = sMgr->GetEntityByID(cur.first);
             if (pSE == nullptr)
                 continue;
@@ -484,7 +484,7 @@ PyResult Command_inventory(Client* pClient, CommandDB* db, PyServiceMgr* service
             }
         }
     } else {
-        for (auto &cur : invMap)
+        for (auto& cur : invMap)
             str << cur.first << "(" << sDataMgr.GetFlagName(cur.second->flag()) << "): " << cur.second->itemName() << "<br>"; // 20 + 70 for name (90)
     }
 
@@ -514,7 +514,7 @@ PyResult Command_shipinventory(Client* pClient, CommandDB* db, PyServiceMgr* ser
     str << "InventoryID %u(%p) (Ship %p) has %u items.<br><br>"; //50
 
     // update to sort by slot...pilot, lo, mid, hi, rig, subsystem, cargo, {other cargo}
-    for (auto &cur : invMap)
+    for (auto& cur : invMap)
         str << cur.first << "(" << sDataMgr.GetFlagName(cur.second->flag()) << "): " << cur.second->itemName() << "<br>"; // 20 + 40 for name (60)
 
     int count = invMap.size();
@@ -541,7 +541,7 @@ PyResult Command_skilllist(Client* pClient, CommandDB* db, PyServiceMgr* service
     std::ostringstream str;
     str << "InventoryID %u(%p) of %s has %u skills.<br><br>"; //80
 
-    for (auto &cur : invMap) {
+    for (auto& cur : invMap) {
         if (cur.second->flag() == flagSkillInTraining)
             str << "<color=aqua>";
         str << cur.first << " - " << cur.second->itemName();    //45
@@ -593,7 +593,7 @@ PyResult Command_attrlist(Client* pClient, CommandDB* db, PyServiceMgr* services
     std::ostringstream str;
     str << "%s (%u) has %u attributes.<br><br>"; //70
 
-    for (auto &cur : attrMap) {
+    for (auto& cur : attrMap) {
         str << sDataMgr.GetAttrName(cur.first) << "(" << cur.first << ") ";  //35
         if (cur.second.get_type() == evil_number_int) {    //15
             str << "i- " << cur.second.get_int();
@@ -913,7 +913,7 @@ PyResult Command_players(Client* pClient, CommandDB* db, PyServiceMgr* services,
     std::ostringstream str;
     str << "Active Player List:<br>" << cVec.size() << " Online Players.<br>";
 
-    for (auto &cur : cVec) {
+    for (auto& cur : cVec) {
         str << cur->GetName();
         if (cur->IsDocked()) {
             str << " is docked in ";
@@ -1053,7 +1053,7 @@ PyResult Command_cargo(Client* pClient, CommandDB* db, PyServiceMgr* services, c
     }
 
     // loop thru cargo list in all possible holds
-    for (auto &cur : cargoAttrToFlag) {
+    for (auto& cur : cargoAttrToFlag) {
         if ( shipRef->HasAttribute(cur.first) and ( shipRef->GetAttribute(cur.first) > EvilZero)) {
             ++count;
             str << "<br>" << sDataMgr.GetFlagName(cur.second);
@@ -1184,7 +1184,7 @@ PyResult Command_bindList(Client* pClient, CommandDB* db, PyServiceMgr* services
 
     std::vector<PyServiceMgr::BoundObj> vec;
     pClient->services().BoundObjectVec(vec);
-    for (auto &cur : vec) {
+    for (auto& cur : vec) {
         str << cur.client->GetName() << ": " << cur.object->bindID() << " ";    //40
         str << cur.object->GetName() << "<br>";         //60
     }

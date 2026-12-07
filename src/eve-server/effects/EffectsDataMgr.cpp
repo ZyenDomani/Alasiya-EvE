@@ -135,7 +135,7 @@ void FxDataMgr::Populate() {
 
 uint16 FxDataMgr::GetDefault(uint16 typeID) {
     auto typeRange = m_typeFxMap.equal_range(typeID);
-    for (auto &it = typeRange.first; it != typeRange.second; ++it) {
+    for (auto& it = typeRange.first; it != typeRange.second; ++it) {
         if (it->second.isDefault)
             return it->second.effectID;
     }

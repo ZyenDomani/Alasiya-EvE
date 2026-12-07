@@ -227,7 +227,7 @@ PyResult AllianceBound::Handle_UpdateApplication(PyCallArgs &call)
 
         list.clear();
         sEntityMgr.GetCorpClients(list, oamc.corpID);
-        for (auto &cur : list)
+        for (auto& cur : list)
         {
             if (cur != nullptr)
             {
@@ -238,7 +238,7 @@ PyResult AllianceBound::Handle_UpdateApplication(PyCallArgs &call)
 
         list.clear();
         sEntityMgr.GetCorpClients(list, executorID);
-        for (auto &cur : list)
+        for (auto& cur : list)
         {
             if (cur != nullptr)
             {
@@ -288,7 +288,7 @@ PyResult AllianceBound::Handle_UpdateApplication(PyCallArgs &call)
         //Send to everyone who needs to see it in the applying corp
         list.clear();
         sEntityMgr.GetCorpClients(list, args.corporationID);
-        for (auto &cur : list)
+        for (auto& cur : list)
         {
             if (cur != nullptr)
             {
@@ -313,7 +313,7 @@ PyResult AllianceBound::Handle_UpdateApplication(PyCallArgs &call)
 
     list.clear();
     sEntityMgr.GetCorpClients(list, oaac.corpID);
-    for (auto &cur : list)
+    for (auto& cur : list)
     {
         if (cur != nullptr)
         {
@@ -324,7 +324,7 @@ PyResult AllianceBound::Handle_UpdateApplication(PyCallArgs &call)
 
     list.clear();
     sEntityMgr.GetCorpClients(list, executorID);
-    for (auto &cur : list)
+    for (auto& cur : list)
     {
         if (cur != nullptr)
         {

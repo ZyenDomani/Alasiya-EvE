@@ -83,7 +83,7 @@ void ItemFactory::Close() {
     }
 
     // types
-    for (auto &cur : m_types)
+    for (auto& cur : m_types)
         SafeDelete(cur.second);
     // Set Client pointer to NULL
     m_pClient = nullptr;
@@ -95,7 +95,7 @@ void ItemFactory::SaveItems() {
     uint32 count = 0;
     double startTime = GetTimeMSeconds();
     std::vector<Inv::SaveData> items;
-    for (auto &cur : m_items) {
+    for (auto& cur : m_items) {
         if (IsPlayerItem(cur.first)) { // this is a hack for now.  will eventually move to static/dynamic item maps
             cur.second->SaveAttributes();
             Inv::SaveData data = Inv::SaveData();

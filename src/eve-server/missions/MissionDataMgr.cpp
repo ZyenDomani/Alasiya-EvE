@@ -42,12 +42,12 @@ MissionDataMgr::~MissionDataMgr() {
 }
 
 void MissionDataMgr::Clear() {
-    for (auto &cur : m_offers) {
+    for (auto& cur : m_offers) {
         PyRep* pbmk = cur.second.bookmarks;
         cur.second.bookmarks = nullptr;
         PySafeDecRef(pbmk);
     }
-    for (auto &cur : m_xoffers) {
+    for (auto& cur : m_xoffers) {
         PyRep* pbmk = cur.second.bookmarks;
         cur.second.bookmarks = nullptr;
         PySafeDecRef(pbmk);

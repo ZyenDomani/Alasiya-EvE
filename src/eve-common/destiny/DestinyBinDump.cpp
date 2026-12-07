@@ -120,7 +120,7 @@ uint32 DumpBall(LogType into, const uint8 *data, uint32 len) {
             const GOTO_Struct *b = (const GOTO_Struct *) data;
             data += sizeof(GOTO_Struct);
             len -= sizeof(GOTO_Struct);
-            _log(into, "       formID: %i, target: %.1f, %.1f, %.1f", b->formationID, b->x, b->y, b->z);
+            _log(into, "       formID: %i, heading: %.1f, %.1f, %.1f", b->formationID, b->x, b->y, b->z);
         } break;
         case Ball::Mode::FOLLOW: {
             const FOLLOW_Struct *b = (const FOLLOW_Struct *) data;

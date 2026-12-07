@@ -187,6 +187,9 @@ bool NPC::WarpTo(SystemBubble* pBubble, Vector3d destPoint, int32 distance) {
     // expand normal to avoid dupe sqrt since we have dist already
     const double invDist = 1.0 / warpDistance;
     Vector3d head = (warp_vector * invDist);
+    // hack for warping rats to gates
+    if (pBubble->IsGate())
+        distance += pBubble->GetGate()->GetRadius();
     destPoint -= (head * distance);
     warpDistance -= distance;
 
@@ -441,7 +444,7 @@ void NPC::Killed(Damage &fatal_blow) {
                 // also distribute to fleet members in local space
                 std::vector<Client*> mVec;
                 sFltSvc.GetMemeberVec(pClient->GetFleetID(), mVec);
-                for (auto &cur : mVec) {
+                for (auto& cur : mVec) {
                     if (cur->IsInSpace()) {
                         if (cur->GetShipSE()->SysBubble()->GetID() == pClient->GetShipSE()->SysBubble()->GetID()) {
                             AwardSecurityStatus(m_self, cur->GetChar().get());

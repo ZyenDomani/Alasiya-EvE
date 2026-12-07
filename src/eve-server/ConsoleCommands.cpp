@@ -120,7 +120,7 @@ bool ConsoleCommand::Process() {
                 if (clients) {
                     std::vector<Client*> list;
                     sEntityMgr.GetClients(list);
-                    for (auto &cur : list) {
+                    for (auto& cur : list) {
                         if (cur->GetChar().get() == nullptr) {
                             sLog.Magenta("      Connections", " Account %u Connected, but no character selected yet.", cur->GetUserID() );
                             continue;
@@ -226,7 +226,7 @@ bool ConsoleCommand::Process() {
                 const char* buff = buf + 2;
                 std::vector<Client*> list;
                 sEntityMgr.GetClients(list);
-                for (auto &cur : list)
+                for (auto& cur : list)
                     cur->SendNotifyMsg( buff );
                 sLog.Warning("  Console Command", " Notification sent to all online clients." );
             } else if (strncmp(buf, "m", 1) == 0) {
@@ -234,7 +234,7 @@ bool ConsoleCommand::Process() {
                 const char* buff = buf + 2;
                 std::vector<Client*> list;
                 sEntityMgr.GetClients(list);
-                for (auto &cur : list)
+                for (auto& cur : list)
                     cur->SendInfoModalMsg( buff );
                 sLog.Warning("  Console Command", " Modal Message sent to all online clients." );
             } else if (strncmp(buf, "p", 1) == 0) {
@@ -456,12 +456,12 @@ void ConsoleCommand::FxProc(uint8 idx/*0*/) {
         }
     }
 
-    for (auto &cur : typeIDs) {
+    for (auto& cur : typeIDs) {
         sLog.Yellow("CC::FxProc", "Processing %s (%u)", cur.second.c_str(), cur.first);
         // proc and print skill fx
         std::vector< TypeEffects > typeEffMap;
         sFxDataMgr.GetTypeEffect(cur.first, typeEffMap);
-        for (auto &cur2: typeEffMap)
+        for (auto& cur2: typeEffMap)
             sFxProc.DecodeEffects(cur2.effectID);
     }
 

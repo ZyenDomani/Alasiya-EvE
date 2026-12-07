@@ -15,7 +15,12 @@
 
 #include "Client.h"
 #include "StaticDataMgr.h"
+#include "effects/EffectsDataMgr.h"
+#include "inventory/InventoryItem.h"
+#include "npc/NPC.h"
+#include "npc/NPCAI.h"
 #include "system/SpaceEntity.h"
+#include "system/SystemManager.h"
 #include "testing/test.h"
 
 void testing::posTest(Client* pClient) {
@@ -160,378 +165,6 @@ void testing::GetSkills() {
     }
 }
 
-// 11jan25
-void testing::WarpTest(uint8 type) {
-    double profileStartTime = GetTimeUSeconds();
-
-    BUBBLE_RADIUS_METERS = 300000;
-
-    inBubble = true;
-
-    wState = warpState();
-
-    m_speedToLeaveWarp = 265.0f;
-    // warp speed 6au/s
-    // ONE_AU_IN_METERS = 149597870700
-    m_shipWarpSpeed = 6;
-
-    m_accelDistance = 0;
-    m_decelDistance = 0;
-    m_targetDistance = 0;
-
-    switch (type) {
-        case 1:
-            m_targetDistance = 150000;  //150km
-            break;
-        case 2:
-            m_targetDistance = 1000000000;  //1mkm
-            break;
-        case 3:
-            m_targetDistance = 149597870700;  //1 au
-            break;
-        case 4:
-            m_targetDistance = 299195741400;  //2 au
-            break;
-        case 5:
-            m_targetDistance = 1645576577700; //11 au
-            break;
-        case 6:
-            m_targetDistance = 6731904181500; //40 au
-            break;
-        case 7:
-            m_targetDistance = 17951744484000; //120 au
-            break;
-        default:
-            m_targetDistance = 897587224200; //6 au
-            break;
-    }
-
-    InitWarp();
-
-    uint8 curTime = 0;
-    while (1 /*curTime < wState.warpTime*/) {
-        if (wState.accel) {
-            WarpAccel(curTime);
-        } else if (wState.cruise) {
-            WarpCruise(curTime);
-        } else if (wState.decel) {
-            if (WarpDecel(curTime)) {
-                sLog.Warning("WarpTest", "Done");
-                break;
-            }
-        } else {
-            sLog.Error("WarpTest", "Done with error");
-        }
-
-        ++curTime;
-    }
-
-    //sLog.Green("WarpTest", "actual accel distance: %lli.", m_accelDistance);
-    //sLog.Green("WarpTest", "actual decel distance: %lli.", m_decelDistance);
-    sLog.Cyan("WarpTest", "runtime: %.3fus.", GetProfileTime() - profileStartTime);
-}
-
-
-void testing::InitWarp() {
-    //  150km - 15s, 1mkm - 23s, 1au - 29s base + ship's wsm
-    double decelTime(1.0f), cruiseTime(0.0f);
-    int64 accelDistance(0), decelDistance(0), cruiseDistance = 0;
-    int64 warpSpeedInMeters(m_shipWarpSpeed * ONE_AU_IN_METERS);
-    // set times and distances based on target distance
-    if (m_targetDistance < (warpSpeedInMeters * 3)) {
-        //  short warp....no cruise
-        // accel = 1/3 decel
-        accelDistance = (m_targetDistance / 3);
-        m_accelTime = log(accelDistance / 3) / 3;
-        //decelTime += m_accelTime * 2;
-        warpSpeedInMeters = accelDistance;
-    } else {
-        accelDistance = warpSpeedInMeters;       // ship warp speed in meters
-        //m_accelTime = (27 + (m_shipWarpSpeed / 3)) / 3;
-        m_accelTime = log(accelDistance / 3) / 3;
-        //decelTime += (m_accelTime * 2);
-        cruiseDistance = ((double)m_targetDistance - (accelDistance * 3));
-        cruiseTime = EvE::max(cruiseDistance / warpSpeedInMeters, 1);
-    }
-
-    uint16 intAccel = m_accelTime;
-    wState.accelFraction = (m_accelTime - intAccel);
-
-    decelDistance = accelDistance * 2;
-
-    m_decelTime = log(decelDistance);
-    //m_decelTime += adjust;
-    uint16 intDecel = decelTime;
-    wState.decelFraction = (decelTime - intDecel);
-
-    //  set total warp time based on above math.
-    wState.warpTime = m_accelTime + m_decelTime + cruiseTime;
-
-    decelTime = m_decelTime;
-    double speed(0.0f);
-    bool run = true;
-    uint16 step = 0;
-    while (run) {
-        speed = exp(--decelTime);
-        ++step;
-        if (speed < m_speedToLeaveWarp) {
-            run = false;
-        }
-    }
-
-    double distance = 0.0;
-    while (step > 0) {
-        distance += exp(decelTime++);
-        --step;
-    }
-
-    decelDistance = distance;
-
-    float distanceAU = (m_targetDistance / ONE_AU_IN_METERS);
-
-    if (is_log_enabled(DESTINY__WARP_TRACE)) {
-        _log(DESTINY__WARP_TRACE, "testing::InitWarp():Calculate - Warp will accelerate for %.1fs, cruise for %.1fs, then decelerate for %.1fs, with total time of %.2fs and warp speed of %lli m/s.", \
-                m_accelTime, cruiseTime, decelTime, wState.warpTime, warpSpeedInMeters);
-        if (wState.cruiseDist > 0.0) {
-            _log(DESTINY__WARP_TRACE, "testing::InitWarp():Calculate - Accel distance is %lli  Cruise distance is %lli   Decel distance is %lli.  Total distance is %lli (%.2f au).", \
-                    accelDistance, cruiseDistance, decelDistance, m_targetDistance, distanceAU);
-        } else {
-            int64 cruiseDist = m_targetDistance - accelDistance - decelDistance;
-            _log(DESTINY__WARP_TRACE, "testing::InitWarp():Calculate - Accel distance is %lli  Cruise distance is %lli   Decel distance is %lli.  Total distance is %lli (%.2f au).", \
-                    accelDistance, cruiseDist, decelDistance, m_targetDistance, distanceAU);
-        }
-    }
-
-    wState.accel = true;
-    wState.decel = false;
-    wState.cruise = false;
-    wState.warpSpeed = warpSpeedInMeters;     //in m/s
-    wState.accelDist = accelDistance;         //in m
-    wState.decelDist = decelDistance;         //in m
-    wState.cruiseDist = cruiseDistance;       //in m
-}
-
-void testing::WarpAccel(uint16 sec_into_warp) {
-    float accelTime(sec_into_warp + wState.accelFraction);
-    int64 currentDistance = exp(3 * accelTime);
-
-    if (accelTime >= m_accelTime) {
-        wState.accel = false;
-        currentDistance = wState.accelDist - m_accelDistance;
-
-        if (wState.cruiseDist > 0.0) {
-            wState.cruise = true;
-        } else {
-            wState.decel = true;
-            m_targetDistance = wState.decelDist + currentDistance;
-        }
-    }
-
-    m_accelDistance += currentDistance;
-    WarpUpdate(currentDistance, sec_into_warp, 1);
-
-    if (inBubble)
-        if (m_accelDistance > BUBBLE_RADIUS_METERS) {
-            // this will use actual InBubble() check
-            inBubble = false;
-            sLog.Error("WarpTest", "remove ship from bubble.");
-        }
-
-    //sLog.Cyan("WarpTest", "accelTime: %.3f  distance: %lli  totalDistance: %lli", \
-            accelTime, currentDistance, m_accelDistance);
-}
-
-void testing::WarpCruise(uint16 sec_into_warp) {
-    // in cruise....only updating position data.
-    wState.cruiseDist -= wState.warpSpeed;
-    //sLog.Cyan("WarpTest", "cruiseDist: %.3f", wState.cruiseDist);
-
-    WarpUpdate(wState.warpSpeed, sec_into_warp, 2);
-
-    if (m_targetDistance - wState.warpSpeed < wState.decelDist) {
-        m_targetDistance = wState.decelDist;
-        wState.cruise = false;
-        wState.decel = true;
-    }
-}
-
-bool testing::WarpDecel(uint16 sec_into_warp) {
-    /* For deceleration, k = -1
-     * distance = e^(k*s)
-     * speed = k*e^(k*s)
-     */
-
-    double decelTime = --m_decelTime;
-    int64 currentShipSpeed = exp(decelTime);
-
-    m_decelDistance += currentShipSpeed;
-
-    //sLog.Cyan("WarpTest", "decelTime: %.3f  currentShipSpeed: %lli  totalDistance: %lli", \
-            decelTime, currentShipSpeed, m_decelDistance);
-
-    WarpUpdate(currentShipSpeed, sec_into_warp, 3);
-
-    if (!inBubble)
-        if (m_targetDistance < BUBBLE_RADIUS_METERS) {
-            // this will use actual InBubble() check
-            inBubble = true;
-            sLog.Green("WarpTest", "add ship to bubble.");
-        }
-
-    if (currentShipSpeed <= m_speedToLeaveWarp) {
-        sLog.Warning("WarpTest", "speed < m_speedToLeaveWarp");
-        return true;
-    }
-
-    return false;
-}
-
-void testing::WarpUpdate(int64 currentDistance, uint16 sec_into_warp, uint8 type/*0*/) {
-    //  track position and velocity for all stages.
-    m_targetDistance -= currentDistance;
-
-    switch (type) {
-        case 1: {
-            if (is_log_enabled(DESTINY__WARP_TRACE))
-                _log(DESTINY__WARP_TRACE, "testing::WarpAccel(): Warp Accelerating(%us): \t velocity \t %lli m/s.  \t %lli m remaining.", \
-                        sec_into_warp, (currentDistance * 3), m_targetDistance);
-        } break;
-        case 2: {
-            if (is_log_enabled(DESTINY__WARP_TRACE))
-                _log(DESTINY__WARP_TRACE, "testing::WarpCruise(): Warp Crusing(%us): \t velocity \t %lli m/s. \t %lli m remaining.", \
-                        sec_into_warp, currentDistance, m_targetDistance);
-        } break;
-        case 3: {
-            if (is_log_enabled(DESTINY__WARP_TRACE))
-                _log(DESTINY__WARP_TRACE, "testing::WarpDecel(): Warp Decelerating(%us): \t velocity \t %lli m/s. \t %lli m remaining.", \
-                        sec_into_warp, currentDistance, m_targetDistance);
-        } break;
-    }
-}
-
-//22jan25
-void testing::TurnTest(uint8 type) {
-    double profileStartTime = GetTimeUSeconds();
-    m_stop = false;
-    m_agility = 18.4f;
-    m_alignTime = 25.50871f;
-    m_maxShipSpeed = 140;
-    m_turnMinFraction = 0.0;
-    m_prevSpeedFraction = 0.0;
-    m_userSpeedFraction = 1.0f;
-    m_activeSpeedFraction = 0.652;
-
-    switch (type) {
-        case 1:
-            degrees = 15.0;
-            break;
-        case 2:
-            degrees = 30.0;
-            break;
-        case 3:
-            degrees = 45.0;
-            break;
-        case 4:
-            degrees = 60.0;
-            break;
-        case 5:
-            degrees = 90.0;
-            break;
-        case 6:
-            degrees = 135.0;
-            break;
-    }
-
-    InitTurn();
-
-    while (++m_turnTime < m_alignTime) {
-        Turn();
-    }
-    sLog.Cyan("TurnTest", "runtime: %.3fus.", GetProfileTime() - profileStartTime);
-}
-
-void testing::InitTurn() {
-    m_turnAccel = false;
-    m_turnDecel = false;
-    m_wasDecel = false;
-    m_turnTime = 0;
-
-    //  calc min speed for this turn as absolute percent of shipMaxSpeed
-    float radians = EvE::Trig::Deg2Rad(degrees);
-    m_turnMinFraction = sqrt((cos(radians) + 1) / 2);
-
-    m_turnPct = 1.0f / m_alignTime;
-
-    // check speed for changes and set vars accordingly
-    m_prevSpeedFraction = m_activeSpeedFraction;
-    if (m_activeSpeedFraction > m_turnMinFraction) {
-        m_turnDecel = true;
-        m_wasDecel = true;
-    } else {
-        m_turnAccel = true;
-    }
-
-    sLog.Green("TurnTest", "%.0f degree test init. start speed: %.1f  max speed: %.1f", \
-            degrees, m_activeSpeedFraction * m_maxShipSpeed, m_maxShipSpeed);
-    sLog.Green("TurnTest", "asf %.3f mtsf %.3f, pct:%.2f, alignTime:%.1f", \
-            m_activeSpeedFraction, m_turnMinFraction, m_turnPct, m_alignTime);
-}
-
-void testing::Turn() {
-    std::string move = "";
-    float speed(0.0f);
-    float change(m_turnPct * m_turnTime);
-
-    // update tf for this tic
-    m_timeFraction = (1 - exp(-m_turnTime / m_agility));
-
-    // accel/decel in turn act different. ignore MoveObject() speed and set per turn change here (+5-9us)
-    if (m_turnDecel) {
-        // our speed is above min for this turn.
-        //if (m_turnTime > (m_alignTime * 0.5f)) {
-        if (m_activeSpeedFraction > m_turnMinFraction) {
-            m_turnDecel = false;
-            m_turnAccel = true;
-            // we are now resuming accel after 1/2 turn
-            m_activeSpeedFraction = getPctf(m_turnMinFraction, m_userSpeedFraction, 1.0f - (change * 2));
-            //speed = m_maxShipSpeed * m_activeSpeedFraction;
-            move = "continue accel in turn";
-        } else {
-            m_activeSpeedFraction = getPctf(m_prevSpeedFraction, m_turnMinFraction, 1.0f - (change * 2));
-            //speed = m_maxShipSpeed * m_activeSpeedFraction;
-            move = "decel in turn";
-        }
-        // at this point, asf < mtsf @ InitTurn().
-        // however, we need to make sure asf < mtsf during first half of turn
-        if (m_turnTime < (m_alignTime * 0.5f)) {
-            sLog.Warning("TurnTest", "turn time %u < 1/2 align time %u.  asf %.3f mtsf %.3f", \
-                    m_turnTime, m_alignTime, m_activeSpeedFraction, m_turnMinFraction);
-            if (m_activeSpeedFraction > m_turnMinFraction) {
-                sLog.Warning("Turn()", "asf > mtsf during first half. ");
-            }
-        }
-        // have to figure out how to keep this down and everything sane at same time.
-    } else if (m_turnAccel) {
-        // we are below mtsf, either begin accel for align or resuming accel after 1/2 turn
-        if (m_wasDecel) {
-            m_activeSpeedFraction = getPctf(m_turnMinFraction, m_userSpeedFraction, change * 2);
-        } else {
-            m_activeSpeedFraction = getPctf(m_prevSpeedFraction, m_userSpeedFraction, change);
-        }
-        move = "accel in turn";
-    } else {
-        // error.  see if we can recover and continue
-        move = "error";
-    }
-
-    speed = m_maxShipSpeed * m_activeSpeedFraction;
-
-    sLog.Cyan("TurnTest", "%s at %u", move.c_str(), m_turnTime);
-    sLog.Cyan("TurnTest", "accel:%s, decel:%s, change: %.4f,  speed: %.1f  asf %.3f, tf: %.3f", \
-            m_turnAccel?"true":"false", m_turnDecel?"true":"false", change, \
-            speed, m_activeSpeedFraction, m_timeFraction);
-}
-
 void testing::RunDroneAttribs() {
     // get drone movement attribs and calculate agility and friends
 
@@ -557,7 +190,7 @@ void testing::RunDroneAttribs() {
 
     double mass(0.0), inertiaMod(0.0), agility(0.0), alignTime(0.0), turnPct(0.0), accelTime(0.0);
     // loop thru drone refs and perform math as directed
-    for (auto &cur : droneRefs) {
+    for (auto& cur : droneRefs) {
         sLog.Yellow("   ", "%s(%u) [%s]:  AttrMaxVelocity: %u, AttrEntityCruiseSpeed: %u", \
                 cur->name(), cur->typeID(), cur->type().groupName().c_str(), cur->GetAttribute(AttrMaxVelocity).get_uint32(), \
                 cur->GetAttribute(AttrEntityCruiseSpeed).get_uint32());
@@ -588,57 +221,61 @@ void testing::RunDroneAttribs() {
 
 // 5Feb25
 /*
-17:09:39 G   Alasiya's EvEMu: NumberTest in progress:
-17:09:39 C f runtime:   1497.25000us
-17:09:39 C d runtime:   1601.50000us
-17:09:39 C i runtime:   968.75000us
-17:09:39 C u runtime:   788.75000us
-17:09:39 C b runtime:   870.25000us
+ * dev server:
+13:43:32 G   Alasiya's EvEMu: NumberTest in progress:
+13:43:32 C f runtime:   1448.979us
+13:43:32 C d runtime:   1564.844us
+13:43:32 C i runtime:   953.450us
+13:43:32 C u runtime:   750.381us
+13:43:32 C b runtime:   851.686us
+
 
 speed order fastest -> slowest
 uint32 -> int64 -> int32 -> float -> double
+
+UPDATE::  this is wrong...it's having to cast everything before applying math
 */
 void testing::NumberTest() {
     // time ops with diff variable types.  30k iterations
-    float f(0.01f), ft(0.0f);
-    double d(0.01), dt(0.0);
-    int i(0), it = 0;
-    uint32 u(0), ut = 0;
-    int64 b(0), bt = 0;
+    float f = 0.01f, ft = 0.0f;
+    double d = 0.01, dt = 0.0;
+    int i = 0, it = 0;
+    uint32 u = 0, ut = 0;
+    int64 b = 0, bt = 0;
 
     uint32 run = 0;
 
-    double start(GetTimeUSeconds());
+    double start(GetProfileTime());
     while (run < 30000) {
-        f += 5;
-        f *= 15;
-        f /= 3;
+        f += 5.0f;
+        f *= 15.0f;
+        f /= 3.0f;
 
         ft = f;
-        ft += f / 6;
-        ft = f * 8 / 30;
-        ft *= 184;
+        ft += f / 6.0f;
+        ft = f * 8.0f / 30.0f;
+        ft *= 184.0f;
         ++run;
     }
-    sLog.Cyan("f runtime", "  %.3fus", GetTimeUSeconds() - start);
+    sLog.Cyan("f runtime", "  %.3fus", GetProfileTime() - start);
 
     run = 0;
-    start = GetTimeUSeconds();
+    start = GetProfileTime();
     while (run < 30000) {
-        d += 5;
-        d *= 15;
-        d /= 3;
+        d += 5.0;
+        d *= 15.0;
+        d /= 3.0;
 
         dt = d;
-        dt += d / 6;
-        dt = d * 8 / 30;
-        dt *= 184;
+        dt += d / 6.0;
+        dt = d * 8.0 / 30.0;
+        dt *= 184.0;
         ++run;
     }
-    sLog.Cyan("d runtime", "  %.3fus", GetTimeUSeconds() - start);
+    sLog.Cyan("d runtime", "  %.3fus", GetProfileTime() - start);
 
     run = 0;
-    start = GetTimeUSeconds();
+    start = GetProfileTime();
     while (run < 30000) {
         i += 5;
         i *= 15;
@@ -650,10 +287,10 @@ void testing::NumberTest() {
         it *= 184;
         ++run;
     }
-    sLog.Cyan("i runtime", "  %.3fus", GetTimeUSeconds() - start);
+    sLog.Cyan("i runtime", "  %.3fus", GetProfileTime() - start);
 
     run = 0;
-    start = GetTimeUSeconds();
+    start = GetProfileTime();
     while (run < 30000) {
         u += 5;
         u *= 15;
@@ -665,22 +302,22 @@ void testing::NumberTest() {
         ut *= 184;
         ++run;
     }
-    sLog.Cyan("u runtime", "  %.3fus", GetTimeUSeconds() - start);
+    sLog.Cyan("u runtime", "  %.3fus", GetProfileTime() - start);
 
     run = 0;
-    start = GetTimeUSeconds();
+    start = GetProfileTime();
     while (run < 30000) {
-        b += 5;
-        b *= 15;
-        b /= 3;
+        b += 5LL;
+        b *= 15LL;
+        b /= 3LL;
 
         bt = b;
-        bt += b / 6;
-        bt = b * 8 / 30;
-        bt *= 184;
+        bt += b / 6LL;
+        bt = b * 8LL / 30LL;
+        bt *= 184LL;
         ++run;
     }
-    sLog.Cyan("b runtime", "  %.3fus", GetTimeUSeconds() - start);
+    sLog.Cyan("b runtime", "  %.3fus", GetProfileTime() - start);
 
 }
 
@@ -688,7 +325,7 @@ void testing::NumberTest() {
 void testing::GetAgentPics() {
     /* after not finding agent pictures and not wanting to keep hitting live,
      *  i am tryin this....dl the pics from live once and store them on my server for disto
-     *  there's 10977 agents.  this may take a minute...(took 2.3h)
+     *  there's 10977 agents.  this may take a minute...(update: took 2.3h)
      *
      * http://images.evetech.net/Character/<charID>_64.jpg
      */
@@ -702,7 +339,7 @@ void testing::GetAgentPics() {
         agentIDs.push_back(row.GetInt(0));
     }
 
-    for (auto &cur : agentIDs) {
+    for (auto& cur : agentIDs) {
         std::cout << "wget http://images.evetech.net/Character/" << cur << "_256.jpg -P /srv/games/eve/Alasiya-EvE/image_cache/Agent/" << std::endl;
     }
 }
@@ -794,3 +431,114 @@ void testing::UpdateDungeons() {
 
     sLog.Cyan("UpdateDungeons", " completed");
 }
+
+
+// methods to update turret ids on npcs (fix for more broke ccp shit, but coincides with my npc rewrites)
+/*  notes while writing....
+ * get npc  (roid, mission, deadspace, incursion, sleeper)
+ * spawn npc to access data
+ * run thru my turret selector
+ * save turretID to dgmattribs (245) for the npc
+ * check existing turretid before save? sure, why not?
+ *
+ */
+
+// get factions
+static const uint32 kBattleFactions[] = {
+    Faction::Guristas,     Faction::Angel,       Faction::Sanshas,     Faction::Serpentis,
+    Faction::Sleeper,      Faction::BloodRaider, Faction::RogueDrone,  Faction::Syndicate,
+    Faction::MordusLegion, Faction::Society,     Faction::Caldari,     Faction::Minmatar,
+    Faction::Amarr,        Faction::Gallente,    Faction::Jove,        Faction::CONCORD,
+    Faction::Ammatar,      Faction::Khanid,      Faction::InterBus,    Faction::ORE,
+    Faction::Thukker,      Faction::SistersOfEVE
+};
+
+void testing::RunNpcTurretUpdate(Client* pClient, PyServiceMgr* services) {
+    SystemManager* pSystem = pClient->SystemMgr();
+    std::vector< uint16 > typeIDs;
+    uint16 count = 0, errors = 0;
+
+    for (const uint32 factionID : kBattleFactions) {
+        typeIDs.clear();
+        // get typeids per faction
+        sDataMgr.GetAllFactionRats(factionID, typeIDs);
+
+        // create each typeid
+        const uint32 corpID    = sDataMgr.GetFactionCorp(factionID);
+        FactionData data;
+        data.allianceID    = factionID;
+        data.corporationID = corpID;
+        data.factionID     = factionID;
+        data.ownerID       = corpID;
+
+        for (const uint16 typeID : typeIDs) {
+            ItemData idata(typeID, data.ownerID, pSystem->GetID(), flagAutoFit, "", NULL_ORIGIN, "DataUpdateNPC");
+            InventoryItemRef iRef = sItemFactory.SpawnTempItem(idata);
+            if (iRef.get() == nullptr) {
+                sLog.Error("DataUpdateNPC", "SpawnNPC: Failed to spawn temp item for typeID %u.", typeID);
+                ++errors;
+                continue;
+            }
+            // get default attrib data
+            int16 orgTurretID = iRef->GetAttribute(245).get_int16();
+            const ItemType* iType = sItemFactory.GetType(orgTurretID);
+
+            // print/compare data
+            const uint16 oldFxID = iRef->type().GetDefaultEffect();
+            if (iType == nullptr) {
+                sLog.Yellow("DataUpdateNPC", "%s(%u) db id is None(%u) using %s", \
+                iRef->name(), iRef->itemID(), orgTurretID, sFxDataMgr.GetEffectName(oldFxID).c_str());
+            } else {
+                sLog.Green("DataUpdateNPC", "%s(%u) db id is %s(%u) using %s", \
+                iRef->name(), iRef->itemID(), iType->name().c_str(), orgTurretID, sFxDataMgr.GetEffectName(oldFxID).c_str());
+            }
+
+            // create npc for each type to init data
+            NPC* pNPC = new NPC(iRef, *services, pSystem, data);
+            if (pNPC == nullptr) {
+                ++errors;
+                continue;
+            }
+
+            if (!pNPC->Load()) {
+                sLog.Error("DataUpdateNPC", "SpawnNPC: Failed to load NPC data for typeID %u.", typeID);
+                SafeDelete(pNPC);
+                ++errors;
+                continue;
+            }
+
+            const uint16 newTurretID = pNPC->GetAI()->GetTurretID();
+            if (newTurretID == 0) {
+                SafeDelete(pNPC);
+                ++errors;
+                continue;
+            }
+
+            const uint16 newFxID = pNPC->GetAI()->GetFxID();
+            sLog.Error("DataUpdateNPC", "%s(%u) updated to %s(%u) with %s", pNPC->GetName(), pNPC->GetID(), \
+                        sDataMgr.GetTypeName(newTurretID), newTurretID, sFxDataMgr.GetEffectName(newFxID).c_str());
+
+            // save updated data
+            DBerror err;
+            sDatabase.RunQuery(err, "DELETE FROM dgmTypeAttributes WHERE typeID = %u AND attributeID = 245",
+                               iRef->typeID());
+
+            sDatabase.RunQuery(err, "INSERT INTO dgmTypeAttributes (typeID, attributeID, valueInt, valueFloat)"
+                                    " VALUES (%u, 245, %u, NULL)",
+                               iRef->typeID(), newTurretID);
+
+            sDatabase.RunQuery(err, "DELETE FROM dgmTypeEffects WHERE typeID = %u AND effectID = %u",
+                               iRef->typeID(), oldFxID);
+
+            sDatabase.RunQuery(err, "INSERT INTO dgmTypeEffects (typeID, effectID, isDefault)"
+                                    " VALUES (%u, %u, 1)",
+                               iRef->typeID(), newFxID);
+            ++count;
+            SafeDelete(pNPC);
+        }
+    }
+
+    // fin
+    sLog.Blue("DataUpdateNPC", "%u typeIDs updated with new gfx data!  %u errors during the run.", count, errors);
+}
+

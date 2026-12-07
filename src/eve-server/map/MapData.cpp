@@ -342,7 +342,7 @@ void MapData::GetMissionDestination(Agent* pAgent, Mission::Offer& offer) {
             uint32 constellationID = sDataMgr.GetSystemConstellation(agentSystemID);
             std::vector<uint32> systemVec;
             sDataMgr.GetConstellationSystems(constellationID, systemVec);
-            for (auto &cur : systemVec) {
+            for (auto& cur : systemVec) {
                 if (!sDataMgr.IsConSystem(cur) && !sDataMgr.IsRegionSystem(cur)) {
                     sysList.push_back(cur);
                 }
@@ -354,7 +354,7 @@ void MapData::GetMissionDestination(Agent* pAgent, Mission::Offer& offer) {
             std::vector<uint32> systemVec;
             // FIX: Pass the correct constellation ID array tracker, not Region!
             sDataMgr.GetConstellationSystems(constellationID, systemVec);
-            for (auto &cur : systemVec) {
+            for (auto& cur : systemVec) {
                 if (sDataMgr.IsConSystem(cur)) {
                     auto JumpItr = m_systemJumps.equal_range(cur);
                     for (auto it = JumpItr.first; it != JumpItr.second; ++it) {
@@ -370,7 +370,7 @@ void MapData::GetMissionDestination(Agent* pAgent, Mission::Offer& offer) {
             uint32 regionID = sDataMgr.GetSystemRegion(agentSystemID);
             std::vector<uint32> systemVec;
             sDataMgr.GetRegionSystems(regionID, systemVec);
-            for (auto &cur : systemVec) {
+            for (auto& cur : systemVec) {
                 if (sDataMgr.IsRegionSystem(cur)) {
                     auto JumpItr = m_systemJumps.equal_range(cur);
                     for (auto it = JumpItr.first; it != JumpItr.second; ++it) {

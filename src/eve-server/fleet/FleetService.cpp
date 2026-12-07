@@ -604,14 +604,14 @@ void FleetService::UpdateBoost(uint32 fleetID, bool fleet, std::list<int32>& win
             }
             SetWingBoostData(wingID, bData);
             GetSquadIDs(wingID, squadIDs);
-            for (auto &squadID : squadIDs) {
+            for (auto& squadID : squadIDs) {
                 if (!IsSquadID(squadID))
                     continue;
                 bool sboost = false;
                 SetSquadBoostData(squadID, bData, sboost);
                 SquadData sData = SquadData();
                 GetSquadData(squadID, sData);
-                for (auto &cur : sData.members)  // SC is a member
+                for (auto& cur : sData.members)  // SC is a member
                     if ((sboost) and (cur.second->GetSystemID() == sData.booster->GetSystemID()))
                         memberUpdateMap.emplace(cur.second->GetShipSE(), sData.boost);
             }
@@ -633,14 +633,14 @@ void FleetService::UpdateBoost(uint32 fleetID, bool fleet, std::list<int32>& win
             bool sboost = false;
             SetWingBoostData(wingID, bData);
             GetSquadIDs(wingID, squadIDs);
-            for (auto &squadID : squadIDs) {
+            for (auto& squadID : squadIDs) {
                 if (!IsSquadID(squadID))
                     continue;
                 sboost = false;
                 SetSquadBoostData(squadID, bData, sboost);
                 SquadData sData = SquadData();
                 GetSquadData(squadID, sData);
-                for (auto &cur : sData.members)
+                for (auto& cur : sData.members)
                     if ((sboost) and (cur.second->GetSystemID() == sData.booster->GetSystemID()))
                         memberUpdateMap.emplace(cur.second->GetShipSE(), sData.boost);
             }
@@ -649,7 +649,7 @@ void FleetService::UpdateBoost(uint32 fleetID, bool fleet, std::list<int32>& win
         squad.sort();
         squad.unique();
         bool sboost = false;
-        for (auto &squadID : squad) {
+        for (auto& squadID : squad) {
             if (!IsSquadID(squadID))       // if squadID is invalid, remove it from map!!
                 continue;
             bData = BoostData();
@@ -665,7 +665,7 @@ void FleetService::UpdateBoost(uint32 fleetID, bool fleet, std::list<int32>& win
             SetWingBoostData(sData.wingID, bData);
             sboost = false;
             SetSquadBoostData(squadID, bData, sboost);
-            for (auto &cur : sData.members)
+            for (auto& cur : sData.members)
                 if (sboost and (cur.second->GetSystemID() == sData.booster->GetSystemID()))
                     memberUpdateMap.emplace(cur.second->GetShipSE(), sData.boost);
         }
@@ -673,7 +673,7 @@ void FleetService::UpdateBoost(uint32 fleetID, bool fleet, std::list<int32>& win
 
     // update boost effects on these members' ships using updated boost levels
     // this is for fleet boost only, as modules will apply/remove their effects using the FxSystem
-    for (auto &cur : memberUpdateMap)
+    for (auto& cur : memberUpdateMap)
         cur.first->ApplyBoost(cur.second);
 
     _log( FLEET__TRACE, "FleetService::UpdateBoost() - Updated %zu members of fleetID: %u in %.2fus.  fleet: %s, wing: %s, squad: %s", \
@@ -934,7 +934,7 @@ PyRep* FleetService::GetFleetAdvert(uint32 fleetID)
 
     PyTuple* localTuple = new PyTuple(1);
     PyList* localList = new PyList();
-    for (auto &cur1 : itr->second.local_allowedEntities) // corpID, allianceID, militiaID - if applicable
+    for (auto& cur1 : itr->second.local_allowedEntities) // corpID, allianceID, militiaID - if applicable
         localList->AddItemInt(cur1);
     localTuple->SetItem(0, localList);
     PyToken* token = new PyToken("__builtin__.set");
@@ -945,7 +945,7 @@ PyRep* FleetService::GetFleetAdvert(uint32 fleetID)
 
     PyTuple* publicTuple = new PyTuple(1);
     PyList* publicList = new PyList();
-    for (auto &cur2 : itr->second.public_allowedEntities)    // searches creator's addy book and addes charIDs based on standings
+    for (auto& cur2 : itr->second.public_allowedEntities)    // searches creator's addy book and addes charIDs based on standings
         publicList->AddItemInt(cur2);
         publicTuple->SetItem(0, publicList);
     PyTuple* publicTuple2 = new PyTuple(2);
@@ -987,7 +987,7 @@ void FleetService::DeleteFleet(uint32 fleetID)
     for (auto wing : wings) {
         m_wingDataMap.erase(wing);
         GetSquadIDs(wing, squads);
-        for (auto &squad : squads)
+        for (auto& squad : squads)
             m_squadDataMap.erase(squad);
     }
     m_fleetDataMap.erase(fleetID);
@@ -1005,7 +1005,7 @@ void FleetService::DeleteWing(uint32 wingID)
     std::vector<uint32> squads;
     GetSquadIDs(wingID, squads);
     std::map<uint32, SquadData>::iterator sItr;
-    for (auto &cur : squads) {
+    for (auto& cur : squads) {
         sItr = m_squadDataMap.find(cur);
         if (sItr == m_squadDataMap.end())
             continue;
@@ -1219,7 +1219,7 @@ PyRep* FleetService::GetWings(uint32 fleetID)
     std::vector< uint32 > wingIDs, squadIDs;
     GetWingIDs(fleetID, wingIDs);
     PyDict* dict = new PyDict();
-    for (auto &wingID : wingIDs) {
+    for (auto& wingID : wingIDs) {
         squadIDs.clear();
         WingData wData = WingData();
         GetWingData(wingID, wData);
@@ -1228,7 +1228,7 @@ PyRep* FleetService::GetWings(uint32 fleetID)
             wing.wingID = wingID;
         GetSquadIDs(wingID, squadIDs);
         PyDict* dict2 = new PyDict();
-        for (auto &squadID : squadIDs) {
+        for (auto& squadID : squadIDs) {
             SquadData sData = SquadData();
             GetSquadData(squadID, sData);
             SquadRSP squad;
@@ -1248,7 +1248,7 @@ PyRep* FleetService::GetAvailableFleets() {
     Client* pClient(nullptr);
 
     PyDict* fleetDict = new PyDict();
-    for (auto &cur : m_fleetAdvertMap) {
+    for (auto& cur : m_fleetAdvertMap) {
         pClient = cur.second.leader;
         if (pClient == nullptr)
             continue;
@@ -1264,7 +1264,7 @@ PyRep* FleetService::GetAvailableFleets() {
 
         PyTuple* localTuple = new PyTuple(1);
         PyList* localList = new PyList();
-        for (auto &cur1 : cur.second.local_allowedEntities)
+        for (auto& cur1 : cur.second.local_allowedEntities)
             localList->AddItemInt(cur1);
         localTuple->SetItem(0, localList);
         PyToken* token = new PyToken("__builtin__.set");
@@ -1275,7 +1275,7 @@ PyRep* FleetService::GetAvailableFleets() {
 
         PyTuple* publicTuple = new PyTuple(1);
         PyList* publicList = new PyList();
-        for (auto &cur2 : cur.second.public_allowedEntities)
+        for (auto& cur2 : cur.second.public_allowedEntities)
             publicList->AddItemInt(cur2);
         publicTuple->SetItem(0, publicList);
         PyTuple* publicTuple2 = new PyTuple(2);
@@ -1370,11 +1370,11 @@ void FleetService::FleetBroadcast(Client* pFrom, uint32 itemID, int8 scope, int8
                     std::vector<uint32> squads;
                     GetSquadIDs(wingID, squads);
                     std::map<uint32, SquadData>::iterator itr;
-                    for (auto &cur : squads) {
+                    for (auto& cur : squads) {
                         itr = m_squadDataMap.find(cur);
                         if (itr == m_squadDataMap.end())
                             continue;
-                        for (auto &member : itr->second.members)
+                        for (auto& member : itr->second.members)
                             if (scope == Fleet::BCast::Scope::Universe) {
                                 members.push_back(member.second);
                             } else if (scope == Fleet::BCast::Scope::System) {
@@ -1389,7 +1389,7 @@ void FleetService::FleetBroadcast(Client* pFrom, uint32 itemID, int8 scope, int8
                     std::map<uint32, SquadData>::iterator itr = m_squadDataMap.find(squadID);
                     if (itr == m_squadDataMap.end())
                         break;
-                    for (auto &member : itr->second.members)
+                    for (auto& member : itr->second.members)
                         if (scope == Fleet::BCast::Scope::Universe) {
                             members.push_back(member.second);
                         } else if (scope == Fleet::BCast::Scope::System) {
@@ -1434,7 +1434,7 @@ void FleetService::FleetBroadcast(Client* pFrom, uint32 itemID, int8 scope, int8
         payload->SetItem(5, PyStatic.NewNone());
 
     uint8 count = 0;
-    for (auto &cur : members) {
+    for (auto& cur : members) {
         if (cur == nullptr)
             continue;
         PyIncRef(payload);
@@ -1474,7 +1474,7 @@ void FleetService::SendFleetUpdate(uint32 fleetID, const char* notifyType, PyTup
     for (auto fItr = range.first; fItr != range.second; ++fItr)
         members.push_back(fItr->second);
 
-    for (auto &cur : members) {
+    for (auto& cur : members) {
         if (cur == nullptr)
             continue;
         PySafeIncRef(payload);
@@ -1490,7 +1490,7 @@ void FleetService::GetFleetMembersOnGrid(Client* pClient, std::vector< uint32 >&
     for (auto fItr = range.first; fItr != range.second; ++fItr)
         members.push_back(fItr->second);
 
-    for (auto &cur : members) {
+    for (auto& cur : members) {
         // gotta test these as a member may be docked/docking (occurred while testing)
         if (cur == nullptr)
             continue;
@@ -1513,7 +1513,7 @@ void FleetService::GetFleetMembersInSystem(Client* pClient, std::vector< uint32 
     for (auto fItr = range.first; fItr != range.second; ++fItr)
         members.push_back(fItr->second);
 
-    for (auto &cur : members) {
+    for (auto& cur : members) {
         if (cur == nullptr)
             continue;
         if (cur->GetShipSE()->SystemMgr()->GetID() == scopeID)
@@ -1529,7 +1529,7 @@ void FleetService::GetFleetClientsInSystem(Client* pClient, std::vector< Client*
     for (auto fItr = range.first; fItr != range.second; ++fItr)
         members.push_back(fItr->second);
 
-    for (auto &cur : members) {
+    for (auto& cur : members) {
         if (cur == nullptr)     // should we do anything else here?
             continue;
         if (cur->GetShipSE()->SystemMgr()->GetID() == scopeID)
@@ -1824,7 +1824,7 @@ std::string FleetService::GetBoosterData(uint32 fleetID, uint16& length)
 
         bool sboost = false;
         GetSquadIDs(wingID, squadIDs);
-        for (auto &squadID : squadIDs) {
+        for (auto& squadID : squadIDs) {
             if (!IsSquadID(squadID))
                 continue;
             sboost = false;

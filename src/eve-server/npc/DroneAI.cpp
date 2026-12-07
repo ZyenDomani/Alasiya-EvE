@@ -1655,7 +1655,7 @@ void DroneAI::FindTarget() {
                 // well, shit...no targets...lets do it the hard way...
                 std::map<uint32, SpaceEntity*> entities;
                 mySE->SysBubble()->GetEntities(entities);
-                for (auto &cur : entities) {
+                for (auto& cur : entities) {
                     // get npcs
                     if (cur.second->IsNPCSE()) {
                         // check distance...we're aggressive, but must be in proximity to garner reaction

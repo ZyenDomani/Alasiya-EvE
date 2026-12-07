@@ -466,7 +466,7 @@ void ActiveModule::Activate(uint16 effectID, uint32 targetID/*0*/, int16 repeat/
     if (m_linkMaster) {
         std::vector<GenericModule*> modules;
         m_shipRef->GetLinkedWeaponMods(this, modules);
-        for (auto &cur : modules) {
+        for (auto& cur : modules) {
             cur->GetActiveModule()->SetSlaveData(pShip);
             cur->GetActiveModule()->SetEffectID(effectID);
             cur->GetActiveModule()->SendShipEffect(true, false);
@@ -757,7 +757,7 @@ void ActiveModule::DeactivateCycle(bool abortCycle/*false*/)
     if (m_linkMaster) {
         std::vector<GenericModule*> modules;
         m_shipRef->GetLinkedWeaponMods(this, modules);
-        for (auto &cur : modules)
+        for (auto& cur : modules)
             cur->GetActiveModule()->SendShipEffect(false, abortCycle);
     } else {
         SendShipEffect(false, abortCycle);
@@ -940,7 +940,7 @@ void ActiveModule::LoadCharge(InventoryItemRef chargeRef)
         // process new charge's effects (load timer will determine if fx are applied based on existing charge)
         // GM::Online proc fx when client logs in...this is to avoid dupe calls
         /** @todo this isnt right...multimap */
-        for (auto &cur : chargeRef->type().m_stateFxMap) {
+        for (auto& cur : chargeRef->type().m_stateFxMap) {
             fxData data = fxData();
             data.action = FX::Action::Invalid;
             data.srcRef = chargeRef;
@@ -1000,7 +1000,7 @@ void ActiveModule::UnloadCharge()
         }
 
         m_modRef->ClearModifiers();
-        for (auto &cur : m_chargeRef->type().m_stateFxMap) {
+        for (auto& cur : m_chargeRef->type().m_stateFxMap) {
             fxData data = fxData();
             data.action = FX::Action::Invalid;
             data.srcRef = m_chargeRef;
@@ -1045,7 +1045,7 @@ void ActiveModule::ConsumeCharge() {
         // remove charges from linked modules as applicable
         std::vector<GenericModule*> modules;
         m_shipRef->GetLinkedWeaponMods(this, modules);
-        for (auto &cur : modules)
+        for (auto& cur : modules)
             if (cur->isOnline() and cur->IsLoaded())
                 cur->GetLoadedChargeRef()->AlterQuantity(-1, cur->IsLoaded());
     } else {
@@ -1092,7 +1092,7 @@ void ActiveModule::ReprocessCharge() {
         return;
     /*  may not need to reset this...
      m _chargeRef->ClearModifiers();                        *
-     for (auto &cur : m_chargeRef->type().m_stateFxMap) {
+     for (auto& cur : m_chargeRef->type().m_stateFxMap) {
         fxData data = fxData();
         data.action = FX::Action::dgmActInvalid;
         data.srcRef = m_chargeRef;

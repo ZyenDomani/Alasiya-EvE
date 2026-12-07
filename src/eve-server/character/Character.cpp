@@ -351,7 +351,7 @@ void Character::VerifySP()
 {
     std::vector<InventoryItemRef> skills;
     pInventory->GetItemsByFlag(flagSkill, skills);
-    for (auto &cur : skills) {
+    for (auto& cur : skills) {
         SkillRef::StaticCast(cur)->VerifyAttribs();
         SkillRef::StaticCast(cur)->VerifySP();
     }
@@ -499,7 +499,7 @@ void Character::ResetModifiers()
     SetCharAttrBonus();
     std::vector<InventoryItemRef> allSkills;
     pInventory->GetItemsByFlag(flagSkill, allSkills);
-    for (auto &curSkill : allSkills) {
+    for (auto& curSkill : allSkills) {
         curSkill->ClearModifiers();
         curSkill->ResetAttributes();
     }
@@ -518,10 +518,10 @@ void Character::ProcessEffects(ShipItem* pShip)
 
     Effect curEffect = Effect();
     std::vector<TypeEffects> typeFx;
-    for (auto &cur : allFxItems) {
+    for (auto& cur : allFxItems) {
         typeFx.clear();
         sFxDataMgr.GetTypeEffect(cur->typeID(), typeFx);
-        for (auto &curFx : typeFx) {
+        for (auto& curFx : typeFx) {
             curEffect = sFxDataMgr.GetEffect(curFx.effectID);
             fxData data = fxData();
             data.action = FX::Action::Invalid;
@@ -607,7 +607,7 @@ void Character::ClearSkillFlags()
 {
     std::vector<InventoryItemRef> skills;
     pInventory->GetItemsByFlag(flagSkill, skills);
-    for (auto &cur : skills)
+    for (auto& cur : skills)
         cur->SetFlag(flagSkill, false);
 }
 
@@ -717,7 +717,7 @@ void Character::ClearSkillQueue(bool update/*false*/)
 PyTuple *Character::SendSkillQueue() {
     // get current skill queue
     PyList *list = new PyList();
-    for (auto &cur : m_skillQueue) {
+    for (auto& cur : m_skillQueue) {
         SkillQueue_Element el;
         el.typeID = cur.typeID;
         el.level = cur.level;
@@ -738,7 +738,7 @@ uint32 Character::GetTotalSP() {
     std::vector<InventoryItemRef> skills;
     pInventory->GetItemsByFlag(flagSkillInTraining, skills);
     pInventory->GetItemsByFlag(flagSkill, skills);
-    for (auto &cur : skills) {
+    for (auto& cur : skills) {
         if (cur.get() == nullptr) {
             sLog.Error("Char::GetTotalSP()", "Bad skill in list.");
             continue;
@@ -1266,7 +1266,7 @@ PyDict *Character::GetCharInfo() {
     pInventory->GetItemsByFlag(flagBooster, itemVec );
 
     //encode an entry for each one.
-    for (auto &cur : itemVec ) {
+    for (auto& cur : itemVec ) {
         //Rsp_CommonGetInfo_Entry entry;
         if (cur->Populate(entry)) {
             result->SetItem(new PyInt(cur->itemID()), new PyObject("util.KeyVal", entry.Encode()));
@@ -1306,11 +1306,11 @@ void Character::SetActivePod(uint32 podID) {
 }
 
 void Character::ApplyImplantFX() {
-    for (auto &cur : m_implantMap) {
+    for (auto& cur : m_implantMap) {
         Effect curEffect = Effect();
         std::vector<TypeEffects> typeFx;
         sFxDataMgr.GetTypeEffect(cur.second->typeID(), typeFx);
-        for (auto &curFx : typeFx) {
+        for (auto& curFx : typeFx) {
             curEffect = sFxDataMgr.GetEffect(curFx.effectID);
             fxData data = fxData();
             data.action = FX::Action::Invalid;
@@ -1345,7 +1345,7 @@ void Character::LoadImplants() {
     std::vector<InventoryItemRef> implants;
     pInventory->GetItemsByFlag(flagImplant, implants);
     uint32 slot = 0;
-    for (auto &cur : implants) {
+    for (auto& cur : implants) {
         slot = cur->GetAttribute(AttrImplantness).get_uint32();
         m_implantMap[slot] = cur;
         switch (slot) {
@@ -1385,7 +1385,7 @@ void Character::AddImplant(uint8 slotID, InventoryItemRef iRef) {
     Effect curEffect = Effect();
     std::vector<TypeEffects> typeFx;
     sFxDataMgr.GetTypeEffect(iRef->typeID(), typeFx);
-    for (auto &curFx : typeFx) {
+    for (auto& curFx : typeFx) {
         curEffect = sFxDataMgr.GetEffect(curFx.effectID);
         fxData data = fxData();
         data.action = FX::Action::Invalid;
@@ -1429,7 +1429,7 @@ void Character::RemoveImplant(uint8 slotID) {
     Effect curEffect = Effect();
     std::vector<TypeEffects> typeFx;
     sFxDataMgr.GetTypeEffect(itr->second->typeID(), typeFx);
-    for (auto &curFx : typeFx) {
+    for (auto& curFx : typeFx) {
         curEffect = sFxDataMgr.GetEffect(curFx.effectID);
         fxData data = fxData();
         data.action = FX::Action::Invalid;
@@ -1478,7 +1478,7 @@ void Character::DeleteImplants() {
         Effect curEffect = Effect();
         std::vector<TypeEffects> typeFx;
         sFxDataMgr.GetTypeEffect(cur.second->typeID(), typeFx);
-        for (auto &curFx : typeFx) {
+        for (auto& curFx : typeFx) {
             curEffect = sFxDataMgr.GetEffect(curFx.effectID);
             fxData data = fxData();
             data.action = FX::Action::Invalid;
@@ -1516,7 +1516,7 @@ void Character::RemoveBooster(uint8 slotID) {
     Effect curEffect = Effect();
     std::vector<TypeEffects> typeFx;
     sFxDataMgr.GetTypeEffect(itr->second->typeID(), typeFx);
-    for (auto &curFx : typeFx) {
+    for (auto& curFx : typeFx) {
         curEffect = sFxDataMgr.GetEffect(curFx.effectID);
         fxData data = fxData();
         data.action = FX::Action::Invalid;
@@ -1533,7 +1533,7 @@ void Character::DeleteBoosters() {
         Effect curEffect = Effect();
         std::vector<TypeEffects> typeFx;
         sFxDataMgr.GetTypeEffect(cur.second->typeID(), typeFx);
-        for (auto &curFx : typeFx) {
+        for (auto& curFx : typeFx) {
             curEffect = sFxDataMgr.GetEffect(curFx.effectID);
             fxData data = fxData();
             data.action = FX::Action::Invalid;

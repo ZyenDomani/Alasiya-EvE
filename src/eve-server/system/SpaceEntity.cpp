@@ -867,7 +867,7 @@ void DynamicSpaceEntity::AwardBounty(Client* pClient)
         bounty /= members.size();
         // send bounty to members
         if (sConfig.server.BountyPayoutDelayed and sConfig.server.FleetShareDelayed) {
-            for (auto &cur :members)
+            for (auto& cur :members)
                 m_system->AddBounty(cur, data);
         } else {
             reason += " (FleetShare ";
@@ -875,7 +875,7 @@ void DynamicSpaceEntity::AwardBounty(Client* pClient)
             reason += pClient->GetName();
             reason += ")";
             data.reason = reason;
-            for (auto &cur :members)
+            for (auto& cur :members)
                 AccountService::TransferFunds(corpCONCORD, cur, bounty, reason.c_str(), Journal::EntryType::BountyPrize, -GetTypeID());
         }
     } else {

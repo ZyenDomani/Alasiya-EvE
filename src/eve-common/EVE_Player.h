@@ -5,14 +5,13 @@
  *
  */
 
-#ifndef EVE_PLAYER_H
-#define EVE_PLAYER_H
+#pragma once
 
 
 //  -updated 18Dec16  -again 12Apr20
 namespace Player {
 
-    namespace Timer {
+    struct Timer {
         enum {
             Default             = 1000,
             Board               = 600,
@@ -39,24 +38,22 @@ namespace Player {
             LoginCloak          = 20000,
             UnCloak             = 5000     // not implemented yet
         };
-    }
+    };
 
-    namespace State {
+    struct State {
         enum {
-            Idle        = 1,
-            Jump        = 2,
-            Dock        = 3,
-            Undock      = 4,
-            Killed      = 5,
-            Logout      = 6,
-            Board       = 7,
-            Login       = 8,
-            Uncloak     = 9,
-            DriveJump   = 10,
-            WormholeJump = 11
+            Idle                = 1,
+            GateJump            = 2,
+            Dock                = 3,
+            Undock              = 4,
+            Killed              = 5,
+            Logout              = 6,
+            Board               = 7,
+            Login               = 8,
+            Uncloak             = 9,
+            DriveJump           = 10,
+            WormholeJump        = 11
         };
-    }
+    };
 
 }
-
-#endif  // EVE_PLAYER_H

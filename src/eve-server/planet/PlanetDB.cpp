@@ -563,7 +563,7 @@ void PlanetDB::SavePins(PI_CCData* pData) {
     Inserts << " (pinID, level, schematicID, cycleTime, installTime, lastRunTime, expiryTime)";
     Inserts << " VALUES ";
     bool save = false;
-    for (auto &cur : pData->pins) {
+    for (auto& cur : pData->pins) {
         if (save) {
             Inserts << ", ";
         } else {
@@ -632,7 +632,7 @@ void PlanetDB::UpdatePinTimes(PI_CCData* pData)
     Inserts << " (pinID, installTime, lastRunTime, expiryTime) VALUES ";
 
     bool save = false;
-    for (auto &cur : pData->pins) {
+    for (auto& cur : pData->pins) {
         if (save) {
             Inserts << ", ";
         } else {
@@ -661,7 +661,7 @@ void PlanetDB::SaveHeads(uint32 colonyID, uint32 ownerID, uint32 ecuID, std::uno
         return;
 
     DBerror err;
-    for (auto &cur : heads) {
+    for (auto& cur : heads) {
         // save the head data separately
         if (!sDatabase.RunQuery(err,
             "INSERT INTO piECUHeads (colonyID, ownerID, ecuID, headID, typeID, latitude, longitude)"
@@ -694,7 +694,7 @@ void PlanetDB::SaveLinks(PI_CCData* pData)
     Inserts << " (colonyID, linkID, level, endpoint1, endpoint2) VALUES ";
 
     bool save = false;
-    for (auto &cur : pData->links) {
+    for (auto& cur : pData->links) {
         if (save) {
             Inserts << ", ";
         } else {
@@ -759,7 +759,7 @@ void PlanetDB::SaveRoutes(PI_CCData* pData)
     bool save = false;
     std::string path;
     std::list<uint32>::iterator itr;
-    for (auto &cur : pData->routes) {
+    for (auto& cur : pData->routes) {
         path.clear();
         if (save) {
             Inserts << ", ";
@@ -830,7 +830,7 @@ void PlanetDB::SaveAllContents(PI_CCData* pData) {
 
     bool first = false;
     std::map<uint16, uint32>::iterator itemItr;         //typeID, qty
-    for (auto &cur : pData->pins) {
+    for (auto& cur : pData->pins) {
         if (cur.second.update) {
             // delete existing contents in pin
             RemoveContents(cur.first);

@@ -119,7 +119,7 @@ PyResult ReprocessingServiceBound::Handle_GetOptionsForItemTypes(PyCallArgs &cal
     Rsp_GetOptionsForItemTypes      rsp;
     Rsp_GetOptionsForItemTypes_Arg  arg;
 
-    for (auto &cur : args.typeIDs) {
+    for (auto& cur : args.typeIDs) {
         // this only works right when sConfig.server.LoadStaticRefinable
         //  and sConfig.server.LoadStaticRecyclable are both enabled.
         arg.isRecyclable = sDataMgr.IsRecyclable(cur.first);
@@ -161,7 +161,7 @@ PyResult ReprocessingServiceBound::Handle_GetQuotes(PyCallArgs &call) {
      }
 
     Rsp_GetQuotes rsp;
-    for (auto &cur : args.itemIDs) {
+    for (auto& cur : args.itemIDs) {
         PyRep* quote = GetQuote(cur, call.client);
         if (quote != nullptr)
             rsp.quotes[cur] = quote;
@@ -211,7 +211,7 @@ PyResult ReprocessingServiceBound::Handle_Reprocess(PyCallArgs &call) {
     float efficiency(0.0f);
     InventoryItemRef iRef(nullptr);
     float tax(CalcTax(GetStanding(call.client)));
-    for (auto &cur : args.items)  {
+    for (auto& cur : args.items)  {
         iRef = sItemFactory.GetItemRef(cur);
         if (iRef.get() == nullptr)
             continue;
@@ -330,7 +330,7 @@ PyRep *ReprocessingServiceBound::GetQuote(uint32 itemID, Client* pClient) {
     float efficiency(CalcReprocessingEfficiency(pClient, iRef));
 
     uint32 ratio(1);
-    for (auto &cur : recoverables) {
+    for (auto& cur : recoverables) {
         ratio = static_cast<uint32>(floor(cur.amountPerBatch * quote.quantityToProcess / iRef->type().portionSize()));
         Rsp_GetQuote_Recoverables_Line line;
             line.typeID		= cur.typeID;

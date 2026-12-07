@@ -22,7 +22,7 @@ int StationDataMgr::Initialize()
 void StationDataMgr::Close()
 {
     /** @todo put a save method here which will save anything changed before shutdown */
-    //for (auto &cur : m_stationPyData)
+    //for (auto& cur : m_stationPyData)
     //    PySafeDecRef(cur.second);
 
     Clear();
@@ -33,7 +33,7 @@ void StationDataMgr::Close()
 
 void StationDataMgr::Clear()
 {
-    for (auto &cur : m_stationPyData)
+    for (auto& cur : m_stationPyData)
         PySafeDecRef(cur.second);
 
     m_serviceMask.clear();
@@ -48,7 +48,7 @@ void StationDataMgr::Populate()
     DBQueryResult* res = new DBQueryResult();
     DBResultRow row;
 
-    std::map<int8, int32>::iterator itr;
+    std::unordered_map<int8, int32>::iterator itr;
     StationDB::GetOperationServiceIDs(*res);
     while (res->GetRow(row)) {
         //SELECT operationID, serviceID FROM staOperationServices
@@ -160,7 +160,7 @@ void StationDataMgr::GetInfo()
 uint32 StationDataMgr::GetOwnerID(uint32 stationID)
 {
     /** @todo  update this for POS modules and Outposts  */
-    std::map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
+    std::unordered_map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
     if (itr != m_stationData.end())
         return itr->second.corporationID;
     return 0;
@@ -177,7 +177,7 @@ uint32 StationDataMgr::GetOfficeIDForCorp(uint32 stationID, uint32 corpID)
 
 double StationDataMgr::GetDockPosY(uint32 stationID)
 {
-    std::map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
+    std::unordered_map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
     if (itr != m_stationData.end())
         return itr->second.dockPosition.y;
     return 0;
@@ -185,7 +185,7 @@ double StationDataMgr::GetDockPosY(uint32 stationID)
 
 std::string StationDataMgr::GetStationName(uint32 stationID)
 {
-    std::map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
+    std::unordered_map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
     if (itr != m_stationData.end()) {
         return itr->second.name;
     } else {
@@ -196,7 +196,7 @@ std::string StationDataMgr::GetStationName(uint32 stationID)
 
 uint32 StationDataMgr::GetStationSystemID(uint32 stationID)
 {
-    std::map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
+    std::unordered_map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
     if (itr != m_stationData.end()) {
         return itr->second.systemID;
     } else {
@@ -208,7 +208,7 @@ uint32 StationDataMgr::GetStationSystemID(uint32 stationID)
 
 bool StationDataMgr::GetStationData(uint32 stationID, StationData& data)
 {
-    std::map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
+    std::unordered_map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
     if (itr != m_stationData.end()) {
         data = itr->second;
         return true;      // not sure what this actually does yet
@@ -220,7 +220,7 @@ bool StationDataMgr::GetStationData(uint32 stationID, StationData& data)
 
 PyObject* StationDataMgr::GetStationPyData(uint32 stationID)
 {
-    std::map<uint32, PyObject*>::iterator itr = m_stationPyData.find(stationID);
+    std::unordered_map<uint32, PyObject*>::iterator itr = m_stationPyData.find(stationID);
     if (itr != m_stationPyData.end()) {
         PyIncRef(itr->second);
         return itr->second;
@@ -233,9 +233,9 @@ PyObject* StationDataMgr::GetStationPyData(uint32 stationID)
 PyRep* StationDataMgr::GetStationItemBits(uint32 stationID)
 {
     //['hangarGraphicID','ownerID','itemID','serviceMask','stationTypeID']
-    std::map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
+    std::unordered_map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
     if (itr != m_stationData.end()) {
-        std::map<int8, int32>::iterator itr2;
+        std::unordered_map<int8, int32>::iterator itr2;
         PyTuple * result = new PyTuple(5);
             result->SetItem(0, new PyInt(itr->second.hangarGraphicID));
             result->SetItem(1, new PyInt(itr->second.corporationID));
@@ -265,7 +265,7 @@ void StationDataMgr::GetStationOfficeIDs(uint32 locationID, std::vector<OfficeDa
     } else if (IsOfficeID(locationID)) {
         // no better way to do this one yet.....iterate thru the whole map?
         // this is full map of station data.  need to find station to cut down on loop time.
-        for (auto &cur : m_stationOfficeData)
+        for (auto& cur : m_stationOfficeData)
             if (cur.second.officeID == locationID) {
                 data.push_back(cur.second);
                 return;
@@ -275,7 +275,7 @@ void StationDataMgr::GetStationOfficeIDs(uint32 locationID, std::vector<OfficeDa
 
 uint32 StationDataMgr::GetOfficeRentalFee(uint32 stationID)
 {
-    std::map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
+    std::unordered_map<uint32, StationData>::iterator itr = m_stationData.find(stationID);
     if (itr != m_stationData.end())
         return itr->second.officeRentalFee;
     return 0;
@@ -284,7 +284,7 @@ uint32 StationDataMgr::GetOfficeRentalFee(uint32 stationID)
 
 void StationDataMgr::LoadStationPyData()
 {
-    for (auto &cur : m_stationData) {
+    for (auto& cur : m_stationData) {
         PyDict* dict = new PyDict();
             dict->SetItemString("stationID", new PyInt(cur.first));
             dict->SetItemString("ownerID", new PyInt(cur.second.corporationID));

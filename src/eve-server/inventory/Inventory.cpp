@@ -118,15 +118,6 @@ bool Inventory::GetItems(OwnerData &od, std::vector< uint32 >& into ) {
 bool Inventory::LoadContents() {
     if (IsAgent(m_myID))
         return true;
-    // check if the contents has already been loaded
-    if (mContentsLoaded) {
-        _log(INV__INFO, "Inventory::LoadContents() - inventory %u(%p) already loaded.", m_myID, this);
-        if (sConfig.debug.UseProfiling)
-            sProfiler.AddTime(Profile::Type::itemload, GetProfileTime() - m_profileStartTime);
-
-        return true;
-    }
-
     m_profileStartTime = GetProfileTime();
     /* rewrote logic, optimized, and fixed "empty inventory" for new chars in existing systems  -allan 22.2.16 */
     Client* loadClient = sItemFactory.GetUsingClient();
@@ -140,6 +131,15 @@ bool Inventory::LoadContents() {
 
         loadClient->AddLoadedHangar(m_myID);
         mContentsLoaded = false;
+    }
+
+    // check if the contents has already been loaded
+    if (mContentsLoaded) {
+        _log(INV__INFO, "Inventory::LoadContents() - inventory %u(%p) already loaded.", m_myID, this);
+        if (sConfig.debug.UseProfiling)
+            sProfiler.AddTime(Profile::Type::itemload, GetProfileTime() - m_profileStartTime);
+
+        return true;
     }
 
     OwnerData od = OwnerData();
@@ -195,7 +195,7 @@ bool Inventory::LoadContents() {
 
     _log(INV__TRACE, "Inventory::LoadContents() - Adding %zu items to inventory of %s(%u) with owner %u", \
             items.size(), m_self->name(), m_myID, od.ownerID);
-    for (auto &cur : items) {
+    for (auto& cur : items) {
         if ((cur == od.ownerID) or (cur == od.locID) or (cur == m_myID))
             continue;
         AddItem(sItemFactory.GetItemRef(cur));
@@ -231,7 +231,7 @@ void Inventory::AddItem(InventoryItemRef iRef) {
         if (range.first == range.second) {
             m_contentsByFlag.emplace(iRef->flag(), iRef);
         } else {
-            for (auto &cur = range.first; cur != range.second; ++cur) {
+            for (auto& cur = range.first; cur != range.second; ++cur) {
                 if (cur->second == iRef) {
                     cur->second->AlterQuantity(iRef->quantity());
                 }
@@ -262,7 +262,7 @@ void Inventory::RemoveItem(InventoryItemRef iRef) {
     }
 
     auto range = m_contentsByFlag.equal_range(iRef->flag());
-    for (auto &cur = range.first; cur != range.second; ++cur) {
+    for (auto& cur = range.first; cur != range.second; ++cur) {
         if (cur->second == iRef) {
             m_contentsByFlag.erase(cur);
             _log(INV__TRACE, "Inventory::RemoveItem(2) - %s(%u) removed from %s(%u) flagMap at %s.", \
@@ -310,13 +310,13 @@ void Inventory::List(CRowSet* into, EVEItemFlags flag, uint32 ownerID) const {
     PyPackedRow* row(nullptr);
     // office hangars list ALL items.  client separates by division flag
     if (IsOfficeID(m_myID) or IsCharacterID(m_myID)) {
-        for (auto &cur : mContents) {
+        for (auto& cur : mContents) {
             row = into->NewRow();
             cur.second->GetItemRow(row);
         }
     } else if (m_self->categoryID() == EVEDB::invCategories::Ship) {
         bool space = sDataMgr.IsSolarSystem(m_self->locationID());
-        for (auto &cur : mContents) {
+        for (auto& cur : mContents) {
             // this also fills module/charges in fit window when docked.
             //  charges not sent like this in space(uses subLocation sent via shipInfo())
             if (space and IsFittingSlot(cur.second->flag()))
@@ -326,7 +326,7 @@ void Inventory::List(CRowSet* into, EVEItemFlags flag, uint32 ownerID) const {
             cur.second->GetItemRow(row);
         }
     } else {
-        for (auto &cur : mContents) {
+        for (auto& cur : mContents) {
             if (((ownerID == 0) or(cur.second->ownerID() == ownerID))
             and((flag == flagAutoFit) or(cur.second->flag() == flag))) {
                 row = into->NewRow();
@@ -338,13 +338,13 @@ void Inventory::List(CRowSet* into, EVEItemFlags flag, uint32 ownerID) const {
 
 // is this right?  should i change this to use flagMap?
 void Inventory::GetCargoList(std::multimap< uint8, InventoryItemRef >& cargoMap) {
-    for (auto &cur : mContents)
+    for (auto& cur : mContents)
         cargoMap.emplace(cur.second->flag(), cur.second);
 }
 
 float Inventory::GetCorpHangerCapyUsed() const {
     float totalVolume(0.0f);
-    for (auto &cur : mContents)
+    for (auto& cur : mContents)
         if (IsHangarFlag(cur.second->flag()))
             totalVolume += cur.second->quantity() * cur.second->GetAttribute(AttrVolume).get_float();
     return totalVolume;
@@ -359,7 +359,7 @@ float Inventory::GetRemainingCapacity(EVEItemFlags flag) const {
 
 void Inventory::GetInventoryVec(std::vector<InventoryItemRef> &itemVec) {
     std::vector<InventoryItemRef> itemVecTmp;
-    for (auto &cur : mContents)
+    for (auto& cur : mContents)
         itemVecTmp.push_back(cur.second);
     /* sorting method to put modules first, charges second, and cargo last
      *  this is needed to correctly fit modules BEFORE trying to load charges
@@ -455,14 +455,14 @@ void Inventory::GetInvForOwner(uint32 ownerID, std::vector< InventoryItemRef >& 
         EvE::traceStack();
     }
 	// could this use flagMap?
-    for (auto &cur : mContents)
+    for (auto& cur : mContents)
         if (cur.second->ownerID() == ownerID)
             items.push_back(cur.second);
 }
 
 	// could this use flagMap?
 InventoryItemRef Inventory::FindFirstByFlag(EVEItemFlags flag) const {
-    for (auto &cur : mContents)
+    for (auto& cur : mContents)
         if (cur.second->flag() == flag)
             return cur.second;
 
@@ -515,7 +515,7 @@ InventoryItemRef Inventory::GetItemByTypeFlag(uint16 typeID, EVEItemFlags flag)
     if (GetItemsByFlag(flag, items) < 1)
         return InventoryItemRef(nullptr);
 
-    for (auto &cur : items)
+    for (auto& cur : items)
         if (cur->typeID() == typeID )
             return cur;
 
@@ -530,7 +530,7 @@ uint32 Inventory::GetItemsByFlagRange(EVEItemFlags lowflag, EVEItemFlags highfla
 {
     // i dont yet see a better way to do this one...
     uint32 count = 0;
-    for (auto &cur : mContents)
+    for (auto& cur : mContents)
         if (cur.second->flag() >= lowflag && cur.second->flag() <= highflag) {
             items.push_back(cur.second);
             ++count;
@@ -542,7 +542,7 @@ uint32 Inventory::GetItemsByFlagSet(std::set<EVEItemFlags> flags, std::vector<In
 {
     // i dont yet see a better way to do this one...
     uint32 count = 0;
-    for (auto &cur : mContents)
+    for (auto& cur : mContents)
         if (flags.find(cur.second->flag()) != flags.end()) {
             items.push_back(cur.second);
             ++count;
@@ -553,7 +553,7 @@ uint32 Inventory::GetItemsByFlagSet(std::set<EVEItemFlags> flags, std::vector<In
 bool Inventory::ContainsTypeQty(uint16 typeID, uint32 qty/*0*/) const
 {
     uint32 count = 0;
-    for (auto &cur : mContents) {
+    for (auto& cur : mContents) {
         if (cur.second->typeID() == typeID ) {
             if (cur.second->quantity() >= qty) {
                 return true;
@@ -573,7 +573,7 @@ bool Inventory::ContainsTypeQtyByFlag(uint16 typeID, EVEItemFlags flag, uint32 q
     if (GetItemsByFlag(flag, itemVec) < 1)
         return false;
 
-    for (auto &cur : itemVec) {
+    for (auto& cur : itemVec) {
         if (cur->quantity() >= qty) {
             return true;
         } else {
@@ -589,7 +589,7 @@ bool Inventory::ContainsTypeByFlag(uint16 typeID, EVEItemFlags flag) const
     std::vector<InventoryItemRef> itemVec;
     if (GetItemsByFlag(flag, itemVec) < 1)
         return false;
-    for (auto &cur : itemVec)
+    for (auto& cur : itemVec)
         if (cur->typeID() == typeID)
             return true;
     return false;
@@ -626,14 +626,14 @@ void Inventory::StackAll(EVEItemFlags locFlag, uint32 ownerID/*0*/)
         }
     }
 
-    for (auto &cur : delVec)
+    for (auto& cur : delVec)
         cur->Delete();
 }
 
 float Inventory::GetStoredVolume(EVEItemFlags flag, bool combined/*true*/) const {
     float totalVolume(0.0f);
     if (IsHangarFlag(flag) and combined) {
-        for (auto &cur : mContents)
+        for (auto& cur : mContents)
             if (IsHangarFlag(cur.second->flag()))
                 totalVolume += cur.second->quantity() * cur.second->GetAttribute(AttrVolume).get_float();
     } else {

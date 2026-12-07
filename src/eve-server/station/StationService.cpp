@@ -48,7 +48,7 @@ PyResult StationService::Handle_GetGuests(PyCallArgs &call) {
     std::vector<Client*> clients;
     sEntityMgr.GetStationGuestList(call.client->GetStationID(), clients);
     PyList* res = new PyList();
-    for (auto &cur : clients) {
+    for (auto& cur : clients) {
         PyTuple* tuple = new PyTuple(4);
             tuple->items[0] = new PyInt(cur->GetCharacterID());
             tuple->items[1] = new PyInt(cur->GetCorporationID());

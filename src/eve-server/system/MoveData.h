@@ -141,6 +141,8 @@ public:
 
     inline bool         SkipTic()                       { return skipTic; }
 
+    inline void         SetTimeStamp(int64 set=0)       { timeStamp = set; }
+
     void                SetTrollData(MoveData* parentData);  // as stated.
 
     void                SetAgilityInertia();

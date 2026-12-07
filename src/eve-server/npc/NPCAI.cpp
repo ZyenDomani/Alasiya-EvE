@@ -1342,7 +1342,7 @@ void NPCAI::Process() {
                 } else {
                     std::vector<Client*> clientVec;
                     myNPC->SysBubble()->GetPlayers(clientVec); // what about player drones?  yes...later
-                    for (auto &cur : clientVec) {
+                    for (auto& cur : clientVec) {
                         if (cur->IsInvul())
                             continue;
                         if (cur->GetShipSE() == nullptr)
@@ -3552,7 +3552,7 @@ SpaceEntity* NPCAI::EvaluateThreats() {
 
     Vector3d delta;
     double distanceSq;
-    for (auto &cur : visibleEntities) {
+    for (auto& cur : visibleEntities) {
         // 1. Ensure target is valid, alive, and attackable
         if (cur.second->IsNPCSE() or cur.second->IsDead())
             continue;

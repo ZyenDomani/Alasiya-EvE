@@ -897,7 +897,7 @@ bool ClassEncodeGenerator::ProcessListInt( const TiXmlElement* field ) {
 
     // 1. Output the initialization and population loops
     fprintf( mOutputFile, "    PyList* %s = new PyList();\n"
-    "    for (auto &cur : %s)\n"
+    "    for (auto& cur : %s)\n"
     "        %s->AddItemInt(cur);\n", rname, name, rname );
 
     // --- THE FIXED LOGIC CHECK (MATCHING INLINE) ---
@@ -930,7 +930,7 @@ bool ClassEncodeGenerator::ProcessListLong( const TiXmlElement* field ) {
     snprintf( rname, sizeof( rname ), "list%u", mItemNumber++ );
 
     fprintf( mOutputFile, "    PyList* %s = new PyList();\n"
-    "    for (auto &cur : %s)\n"
+    "    for (auto& cur : %s)\n"
     "        %s->AddItemLong(cur);\n", rname, name, rname );
 
     // --- THE FIXED LOGIC CHECK (MATCHING INLINE) ---
@@ -963,7 +963,7 @@ bool ClassEncodeGenerator::ProcessListStr( const TiXmlElement* field ) {
     snprintf( rname, sizeof( rname ), "list%u", mItemNumber++ );
 
     fprintf( mOutputFile, "    PyList* %s = new PyList();\n"
-    "    for (auto &cur : %s)\n"
+    "    for (auto& cur : %s)\n"
     "        %s->AddItemString(cur.c_str());\n", rname, name, rname );
 
     // --- THE FIXED LOGIC CHECK (MATCHING INLINE) ---
@@ -1146,7 +1146,7 @@ bool ClassEncodeGenerator::ProcessDictRaw( const TiXmlElement* field )
     snprintf( dname, sizeof( dname ), "dict%u", mItemNumber++ );
 
     fprintf( mOutputFile, "    PyDict* %s = new PyDict();\n", dname );
-    fprintf( mOutputFile, "    for (auto &cur : %s) {\n", name );
+    fprintf( mOutputFile, "    for (auto& cur : %s) {\n", name );
     fprintf( mOutputFile, "        %s->SetItem( new Py%s( cur.first ), new Py%s( cur.second ) );\n", dname, pykey, pyvalue );
     fprintf( mOutputFile, "    }\n" );
 
@@ -1180,7 +1180,7 @@ bool ClassEncodeGenerator::ProcessDictInt( const TiXmlElement* field ) {
     snprintf( dname, sizeof( dname ), "dict%u", mItemNumber++ );
 
     fprintf( mOutputFile, "  PyDict* %s = new PyDict();\n", dname );
-    fprintf( mOutputFile, "  for (auto &cur : %s) {\n", name );
+    fprintf( mOutputFile, "  for (auto& cur : %s) {\n", name );
     fprintf( mOutputFile, "    PyIncRef( cur.second );\n" );
     fprintf( mOutputFile, "    %s->SetItem( new PyInt( cur.first ), cur.second );\n", dname );
     fprintf( mOutputFile, "  }\n" );
@@ -1217,7 +1217,7 @@ bool ClassEncodeGenerator::ProcessDictStr( const TiXmlElement* field )
     snprintf( dname, sizeof( dname ), "dict%u", mItemNumber++ );
 
     fprintf( mOutputFile, "    PyDict* %s = new PyDict();\n", dname );
-    fprintf( mOutputFile, "    for (auto &cur : %s) {\n", name );
+    fprintf( mOutputFile, "    for (auto& cur : %s) {\n", name );
 
     // Protect the persistent internal collection from being stolen and deleted
     fprintf( mOutputFile, "        PyIncRef( cur.second );\n" );

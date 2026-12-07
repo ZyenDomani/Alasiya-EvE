@@ -204,6 +204,7 @@ public:
 
     // docking, undocking, boarding & death transitions
     void                    UndockFromStation();
+    void                    TryStationDocking();
     void                    DockToStation();
     void                    ResetAfterPodded();
     void                    ResetAfterPopped(Vector3d& position); // delete killed ship, reset to pod, add pod to system
@@ -228,7 +229,6 @@ public:
     // destiny, ballpark & state timers
     void                    SetDestiny(const Vector3d& pt, bool update = false);
     void                    SetBallPark();
-    void                    CheckBallparkTimer();
     void                    SetCloakTimer(uint32 time = Player::Timer::Default);    // time=0 to disable
     void                    SetInvulTimer(uint32 time = Player::Timer::Default);    // time=0 to disable
     void                    SetUncloakTimer(uint32 time = Player::Timer::Default);  // time=0 to disable
@@ -240,10 +240,10 @@ public:
     bool                    IsDocked() const                { return sDataMgr.IsStation(m_locationID); }
     bool                    IsDock() const                  { return (m_clientState == Player::State::Dock); }
     bool                    IsIdle() const                  { return (m_clientState == Player::State::Idle); }
-    bool                    IsGateJump() const              { return (m_clientState == Player::State::Jump); }
+    bool                    IsGateJump() const              { return (m_clientState == Player::State::GateJump); }
     bool                    IsDriveJump() const             { return (m_clientState == Player::State::DriveJump); }
     bool                    IsWormholeJump() const          { return (m_clientState == Player::State::WormholeJump); }
-    bool                    IsJump() const                  { return ((m_clientState == Player::State::DriveJump) or (m_clientState == Player::State::Jump) or (m_clientState == Player::State::WormholeJump)); }
+    bool                    IsJump() const                  { return (IsDriveJump() or IsGateJump() or IsWormholeJump()); }
     bool                    IsBoard() const                 { return (m_clientState == Player::State::Board); }
     // this uses shipSE
     bool                    IsUndock() const                { return pShipSE->GetMoveData()->IsUndocking(); }
