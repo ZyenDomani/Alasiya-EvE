@@ -2534,17 +2534,16 @@ void ShipSE::Jump(int32 fromGateID, bool showCloak/*true*/) {
     SpaceEntity* pSE = m_system->GetEntityByID(fromGateID);
     m_system->SendGateActivity(pSE);
     if (!mData->IsCloaked())
-        m_system->SendJumpOut(pSE);
+        m_system->SendJumpOut(this, pSE->GetID());
 
     mData->SetCloaked(showCloak);
 
     if (m_bubble != nullptr)
         m_bubble->RemoveExclusive(this);
 
-    if (mData->IsAutoPilot()) {
-        // this is a hack, but allows me to not refactor everything for AP
+    // this is a hack, but allows me to not refactor everything for AP
+    if (mData->IsAutoPilot())
         mData->SetTargetSE(this);
-    }
 }
 
 void ShipSE::Warp() {

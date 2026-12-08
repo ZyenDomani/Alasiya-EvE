@@ -1722,10 +1722,10 @@ void SystemManager::SendSingleUpdate(SpaceEntity* mySE, PyTuple **up, bool self_
 }
 
 // helper functions for SendGFX calls
-void SystemManager::SendJumpOut(SpaceEntity* mySE) const {
-    if (mySE == nullptr)
+void SystemManager::SendJumpOut(SpaceEntity* mySE, uint32 targetID) const {
+    if ((mySE == nullptr) or !IsStargateID(targetID))
         return;
-    SendGFX10(mySE, "effects.JumpOut", mySE->GetID());
+    SendGFX10(mySE, "effects.JumpOut", targetID);
 }
 
 void SystemManager::SendJettisonPacket(SpaceEntity* mySE) const {
@@ -1743,7 +1743,20 @@ void SystemManager::SendGateActivity(SpaceEntity* mySE) const {
 void SystemManager::SendJumpOutWormhole(SpaceEntity* mySE) const {
     if (mySE == nullptr)
         return;
-    /** @todo  this should also send otherTypeID - data is u/k at this time */
+    /** @todo
+    [PyString "OnSpecialFX"]
+      [PyTuple 10 items]
+        [PyIntegerVar 1002332228246]
+        [PyNone]
+        [PyNone]
+        [PyIntegerVar 9000000000000023045]
+        [PyInt 3]
+        [PyList 0 items]
+        [PyString "effects.JumpOutWormhole"]
+        [PyInt 0]
+        [PyInt 1]
+        [PyInt 0]
+    */
     SendGFX10(mySE, "effects.JumpOutWormhole", mySE->GetID());
 }
 
@@ -1819,11 +1832,11 @@ void SystemManager::SendTerminalExplosion(SpaceEntity* mySE, uint32 shipID, uint
      *                        [PyBool False]
      */
     //send an explosion special effects update...
-    TerminalExplosion du;
-    du.shipID = shipID;
-    du.bubbleID = bubbleID;
-    du.ballIsGlobal = isGlobal;
-    PyTuple* up = du.Encode();
+    TerminalExplosion te;
+        te.shipID = shipID;
+        te.bubbleID = bubbleID;
+        te.ballIsGlobal = isGlobal;
+    PyTuple* up = te.Encode();
     SendSingleUpdate(mySE, &up);
 }
 

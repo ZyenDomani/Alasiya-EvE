@@ -115,7 +115,6 @@ public:
     void                SetResists();
     void                UseArmorRepairer();
     void                UseShieldRecharge();
-    void                Orbit(SpaceEntity* pTargetSE);
     void            ForceSetSpawner(SpawnMgr* spawnMgr) { m_spawnMgr = spawnMgr; }
 
     float               GetThermal()                    { return m_self->GetAttribute(AttrThermalDamage).get_float(); }

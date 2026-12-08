@@ -150,7 +150,7 @@ void GenericModule::Online() {
     Client* pClient = m_shipRef->GetPilot();
     if (pClient->IsInSpace() and !(pClient->IsLogin())) {
         update = true;
-    } else if ((pClient->GetShipSE() != nullptr) and !(pClient->IsUndock())) {
+    } else if ((pClient->GetShipSE() != nullptr) and !(m_shipRef->IsUnDocking())) {
         update = true;
     }
 

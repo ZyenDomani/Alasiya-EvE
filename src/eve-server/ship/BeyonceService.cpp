@@ -150,12 +150,12 @@ PyResult BeyonceBound::Handle_CmdStop(PyCallArgs &call) {
             (call.client->IsAutoPilot() ? "true" : "false"), (call.client->IsInvul()?"true":"false"), \
             (call.client->IsJump()?"true":"false"));
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
-    if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
 
-    mData->SetUndocking(false);
+    MoveData* mData = shipSE->GetMoveData();
+    if (mData == nullptr)
+        mData = shipSE->CreateMoveData();
 
     BallPark::Stop(mData);
 
@@ -173,13 +173,14 @@ PyResult BeyonceBound::Handle_CmdGotoDirection(PyCallArgs &call) {
 
     call.client->SetInvul(false);
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
+
+    MoveData* mData = shipSE->GetMoveData();
     if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+        mData = shipSE->CreateMoveData();
 
     mData->SetAutoPilot(false);
-    mData->SetUndocking(false);
 
     Vector3d direction(arg.x, arg.y, arg.z);
     mData->SetHeading(direction);
@@ -201,10 +202,10 @@ PyResult BeyonceBound::Handle_CmdSetSpeedFraction(PyCallArgs &call) {
     _log(AUTOPILOT__MESSAGE, "%s called SetSpeedFraction to %.3f. AP: %s", \
             call.client->GetName(), arg.arg, (call.client->IsAutoPilot() ? "true" : "false"));
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    MoveData* mData = shipSE->GetMoveData();
     if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+        mData = shipSE->CreateMoveData();
 
     BallPark::SetSpeedFraction(mData, arg.arg);
 
@@ -234,13 +235,14 @@ PyResult BeyonceBound::Handle_CmdAlignTo(PyCallArgs &call) {
 
     call.client->SetInvul(false);
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
+
+    MoveData* mData = shipSE->GetMoveData();
     if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+        mData = shipSE->CreateMoveData();
 
     mData->SetAutoPilot(false);
-    mData->SetUndocking(false);
     mData->SetTargetSE(pSE);
     mData->SetTargetPoint(pSE->GetPosition());
     BallPark::AlignTo(mData);
@@ -301,10 +303,10 @@ PyResult BeyonceBound::Handle_CmdStargateJump(PyCallArgs &call) {
         // {'FullPath': u'UI/Messages', 'messageID': 277027, 'label': u'GenericTooFarAway'}(u'You are too far away to do that.', None, None)
         call.client->SendNotifyMsg( "You are too far from the Gate to activate it. You need to be within 2500m but are %.0fm.", dist);
 
-        ShipSE* sSE = call.client->GetShipSE();
-        MoveData* mData = sSE->GetMoveData();
+        ShipSE* shipSE = call.client->GetShipSE();
+        MoveData* mData = shipSE->GetMoveData();
         if (mData == nullptr)
-            mData = sSE->CreateMoveData();
+            mData = shipSE->CreateMoveData();
 
         mData->SetTargetSE(pGateSE);
         mData->SetTargetPoint(pGateSE->GetPosition());
@@ -341,12 +343,13 @@ PyResult BeyonceBound::Handle_CmdFollowBall(PyCallArgs &call) {
         return PyStatic.NewNone();
     }
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
-    if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
 
-    mData->SetUndocking(false);
+    MoveData* mData = shipSE->GetMoveData();
+    if (mData == nullptr)
+        mData = shipSE->CreateMoveData();
+
     mData->SetTargetSE(targetSE);
     if (!BallPark::ValidTarget(mData)) {
         BallPark::Stop(mData);
@@ -386,15 +389,17 @@ PyResult BeyonceBound::Handle_CmdGotoBookmark(PyCallArgs &call) {
     uint32 itemID =0, locationID = 0;
     uint16 typeID = 0;
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
+
+    MoveData* mData = shipSE->GetMoveData();
     if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+        mData = shipSE->CreateMoveData();
+
+    mData->SetAutoPilot(false);
 
     call.client->SetInvul(false);
 
-    mData->SetUndocking(false);
-    mData->SetAutoPilot(false);
     pBMSvc->LookupBookmark(arg.arg, itemID, typeID, locationID, x, y, z);
 
     if (typeID == 5) {
@@ -461,10 +466,12 @@ PyResult BeyonceBound::Handle_CmdOrbit(PyCallArgs &call) {
         return PyStatic.NewNone();
     }
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
+
+    MoveData* mData = shipSE->GetMoveData();
     if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+        mData = shipSE->CreateMoveData();
 
     mData->SetTargetSE(targetSE);
     if (!BallPark::ValidTarget(mData)) {
@@ -472,7 +479,6 @@ PyResult BeyonceBound::Handle_CmdOrbit(PyCallArgs &call) {
         return PyStatic.NewNone();
     }
 
-    mData->SetUndocking(false);
     mData->SetAutoPilot(false);
     call.client->SetInvul(false);
 
@@ -754,12 +760,13 @@ PyResult BeyonceBound::Handle_CmdWarpToStuff(PyCallArgs &call) {
     }
 
     ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
+
     MoveData* mData = shipSE->GetMoveData();
     if (mData == nullptr)
         mData = shipSE->CreateMoveData();
 
     mData->warpState.Reset();
-    mData->SetUndocking(false);
     mData->SetAutoPilot(false);
     mData->SetTargetSE(targetSE);
 
@@ -933,16 +940,17 @@ PyResult BeyonceBound::Handle_CmdWarpToStuffAutopilot(PyCallArgs &call) {
 
     call.client->SetInvul(false);
 
-    ShipSE* sSE = call.client->GetShipSE();
-    MoveData* mData = sSE->GetMoveData();
-    if (mData == nullptr)
-        mData = sSE->CreateMoveData();
+    ShipSE* shipSE = call.client->GetShipSE();
+    shipSE->GetShipItemRef()->SetDocked();
 
-    mData->SetUndocking(false);
+    MoveData* mData = shipSE->GetMoveData();
+    if (mData == nullptr)
+        mData = shipSE->CreateMoveData();
+
     mData->SetAutoPilot(true);
 
     Vector3d warpToPoint = targetSE->GetPosition();
-    Vector3d warp_vector = warpToPoint - sSE->GetPosition();
+    Vector3d warp_vector = warpToPoint - shipSE->GetPosition();
 
     double targDist = warp_vector.Length();
     mData->SetTargetDistance(targDist);
@@ -950,7 +958,7 @@ PyResult BeyonceBound::Handle_CmdWarpToStuffAutopilot(PyCallArgs &call) {
     const double invDist = 1.0 / targDist;
     mData->SetHeading(warp_vector * invDist);
 
-    int32 radius = sSE->GetRadius() + sConfig.world.apWarptoDistance;
+    int32 radius = shipSE->GetRadius() + sConfig.world.apWarptoDistance;
     Vector3d head = mData->GetDesiredHeading();
     warpToPoint.x -= (head.x * radius);
     warpToPoint.y -= (head.y * radius);

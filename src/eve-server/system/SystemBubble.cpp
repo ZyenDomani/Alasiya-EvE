@@ -75,6 +75,7 @@ void SystemBubble::clear() {
     m_entities.clear();
     m_dynamicEntities.clear();
 
+    // do we really want to clear this?
     m_type = Bubble::Type::Normal;
 }
 
@@ -92,10 +93,6 @@ void SystemBubble::Process() {
         return;
 
     switch (m_type) {
-        case Bubble::Type::Normal: {
-            // we're not doing any spawns in normal Bubbles
-            return;
-        } break;
         case Bubble::Type::Ice:
         case Bubble::Type::Belt:
         case Bubble::Type::Gate: {
@@ -109,6 +106,10 @@ void SystemBubble::Process() {
         case Bubble::Type::Incursion:
         case Bubble::Type::Escalation: {
 
+        } break;
+        case Bubble::Type::Normal: {
+            // we're not doing any spawns in normal Bubbles
+            return;
         } break;
     }
 
@@ -180,8 +181,6 @@ void SystemBubble::Add(SpaceEntity* pSE) {
         m_players.emplace(pClient->GetCharacterID(), pClient);   //add to bubble's player list
         // Set spawn timer for this bubble, if needed
         switch (m_type) {
-            case Bubble::Type::Normal: {
-            } break;
             case Bubble::Type::Gate: {
                 if (sConfig.npc.StaticSpawns and !m_spawnTimer.Enabled())
                     SetSpawnTimer();
@@ -192,43 +191,47 @@ void SystemBubble::Add(SpaceEntity* pSE) {
                 m_system->GetBeltMgr()->CheckSpawn(m_bubbleID);
                 // if belt is spawned, inform npcs of new player entering bubble
                 if (m_spawned)
-                    m_system->GetSpawnMgr()->PlayerEnteredBubble(m_bubbleID, pSE->GetPilot());
+                    m_system->GetSpawnMgr()->PlayerEnteredBubble(m_bubbleID, pClient);
                 if (sConfig.npc.RoamingSpawns and !m_spawnTimer.Enabled())
                     SetSpawnTimer();
             } break;
             case Bubble::Type::Anomaly: {
-                m_system->GetSpawnMgr()->PlayerEnteredBubble(m_bubbleID, pSE->GetPilot());
+                m_system->GetSpawnMgr()->PlayerEnteredBubble(m_bubbleID, pClient);
             } break;
             case Bubble::Type::Mission: {
                 sLog.Warning("SysBubble::Add()", "%s has entered a mission bubble", \
-                        pSE->GetPilot()->GetName());
+                        pClient->GetName());
             } break;
             case Bubble::Type::Incursion: {
                 sLog.Warning("SysBubble::Add()", "%s has entered a incursion bubble", \
-                        pSE->GetPilot()->GetName());
+                        pClient->GetName());
             } break;
             case Bubble::Type::Escalation: {
                 sLog.Warning("SysBubble::Add()", "%s has entered a escalation bubble", \
-                        pSE->GetPilot()->GetName());
+                        pClient->GetName());
+            } break;
+            default:
+            case Bubble::Type::Normal: {
             } break;
         }
 
-        // this is sent in state when undocking
-        if (!pClient->IsUndock())
+        // if not undocking, send me all balls (setstate sends all data on undock)
+        if (!pSE->GetShipSE()->GetShipItemRef()->IsUnDocking())
             SendAddBalls2(pSE);
+        // send new ship to all players in bubble except self
         if (!m_players.empty())
-            AddBallExclusive(pSE);  // adds new player to all players in bubble except self
+            AddBallExclusive(pSE);
 
         //check to see if any ships are using gfx.  if so, send all gfx to new ship
         for (auto& cur : m_activeModules)
             cur.second->SendGFX(false, pClient);
-        // will need to do same thing for active drones, if any
+        // will need to do same thing for any active drones
         for (auto& cur : m_drones)
             cur.second->GetAI()->SendGFX(pClient);
-        // and npcs, if any
+        // then notify all active rats in this bubble
         for (auto& cur : m_npcs) {
-            // also, notify all active rats in this bubble
-            cur.second->GetAI()->ShipArrived(pClient);  // this also sends active gfx
+            // this also sends active gfx
+            cur.second->GetAI()->ShipArrived(pClient); 
         }
     } else {
         // do we need to check bubble types here?
@@ -242,12 +245,12 @@ void SystemBubble::Add(SpaceEntity* pSE) {
     m_dynamicEntities.emplace(pSE->GetID(), pSE);
 
     if (is_log_enabled(BUBBLE__DEBUG)) {
+        _log(BUBBLE__DEBUG, "SysBubble::Add() - Added entity %u to bubble %u.", \
+                pSE->GetID(), m_bubbleID);
         Vector3d delta =  NULL_ORIGIN - pSE->GetPosition();
         double distance = delta.Length();
         distance /= ONE_AU_IN_METERS;
-        _log(BUBBLE__DEBUG, "SysBubble::Add() - Added entity %u to bubble %u.", \
-                pSE->GetID(), m_bubbleID);
-        _log(BUBBLE__DEBUG, "SysBubble::Add() - Distance to Star %.2f AU.  %zu/%zu Entities in bubble %u",\
+        _log(BUBBLE__DEBUG, "SysBubble::Add() - Distance to Star %.2f AU.  %zut/%zud Entities in bubble %u",\
                 distance, m_entities.size(), m_dynamicEntities.size(), m_bubbleID);
     } else if (is_log_enabled(BUBBLE__TRACE)) {
         Vector3d delta =  m_center - pSE->GetPosition();
@@ -259,17 +262,16 @@ void SystemBubble::Add(SpaceEntity* pSE) {
 
 void SystemBubble::Remove(SpaceEntity *pSE) {
     //assume that the entity is properly registered for its ID
-    if (pSE->m_bubble == nullptr) {
-       // if (sConfig.debug.StackTrace)
-            EvE::traceStack();
-            return;
-    }
-
     _log(BUBBLE__TRACE, "SysBubble::Remove() - Removing entity %u from bubble %u", pSE->GetID(), m_bubbleID);
 
     m_entities.erase(pSE->GetID());
     m_dynamicEntities.erase(pSE->GetID());
 
+    if (pSE->m_bubble == nullptr) {
+       // if (sConfig.debug.StackTrace)
+            EvE::traceStack();
+            return;
+    }
     if (pSE->HasPilot()) {
         m_players.erase(pSE->GetPilot()->GetCharacterID());
         RemoveBalls(pSE);
@@ -281,9 +283,6 @@ void SystemBubble::Remove(SpaceEntity *pSE) {
 
     if (pSE->IsDroneSE())
         m_drones.erase(pSE->GetID());
-
-    if (is_log_enabled(BUBBLE__DEBUG))
-        sLog.Warning("SysBubble::Remove()", "Removing entity %u from bubble %u", pSE->GetID(), m_bubbleID);
 
     pSE->m_bubble = nullptr;
 }
@@ -596,6 +595,7 @@ void SystemBubble::PrintEntityList() {
     }
 }
 
+// only used by old syscmd:(777/816)
 void SystemBubble::SendAddBalls(SpaceEntity* to_who) {
     if (!m_system->IsLoaded())
         return;

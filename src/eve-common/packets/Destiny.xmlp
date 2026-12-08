@@ -317,7 +317,7 @@ DST_WARPEXIT = 11
             <raw name="targetID" />     <!-- only used by jumpOut -->
             <!-- 4: otherTypeID -->
             <raw name="otherTypeID" /> <!-- only used by jumpOutWormhole.  not sure what/where the data is for this -->
-            <!-- 5: area, completely unknown contents, empty PyList in packets -->
+            <!-- 5: area -->
             <list name="area" />
             <!-- 6: see scripts/parklife/fxSequencer.py -->
             <string name="guid"/>

@@ -53,8 +53,7 @@ tractored(false),
 tractorPause(false),
 massive(true),
 autoPilot(false),
-cloaked(false),
-undocking(false)
+cloaked(false)
 {
     // defaults above are for creation.  actual values calculated once object is fully created
 }
@@ -94,7 +93,6 @@ void MoveData::Clear() {
     massive = true;
     autoPilot = false;
     cloaked = false;
-    undocking = false;
 }
 
 void MoveData::SetAgilityInertia() {
@@ -247,7 +245,7 @@ void MoveData::SetTrollData(MoveData* parentData) {
 
     std::vector<PyTuple*> updates;
     SetBallAgility sba;
-        sba.entityID =  mySE->GetID();
+        sba.entityID = mySE->GetID();
         sba.agility = 1.0;
     updates.push_back(sba.Encode());
     SetBallSpeed sbs;

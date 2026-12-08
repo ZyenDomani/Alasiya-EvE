@@ -52,7 +52,8 @@ namespace Player {
             Login               = 8,
             Uncloak             = 9,
             DriveJump           = 10,
-            WormholeJump        = 11
+            WormholeJump        = 11,
+            DockAccept          = 12
         };
     };
 

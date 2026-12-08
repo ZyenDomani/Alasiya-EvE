@@ -207,12 +207,17 @@ public:
     void SendDestinyUpdates(SpaceEntity* mySE, std::vector< PyTuple* >& updates, bool self_only=false) const;
 
     /* GFX sending methods */
-    void SendJumpOut(SpaceEntity* mySE) const;
+    // send shipSE, gateID
+    void SendJumpOut( SpaceEntity* mySE, uint32 targetID ) const;
+    // to fix.  packet to copy in code
     void SendJumpOutWormhole(SpaceEntity* mySE) const;
+    // send gateSE to animate
     void SendGateActivity(SpaceEntity* mySE) const;
+    // send wormholeSE to animate
     void SendWormholeActivity(SpaceEntity* mySE) const;
     void SendJumpInEffect(SpaceEntity* mySE, std::string JumpEffect) const;
     void SendJumpOutEffect(SpaceEntity* mySE, std::string JumpEffect, uint32 shipID) const;
+    // send se of object being jettisoned
     void SendJettisonPacket(SpaceEntity* mySE) const;
     void SendTerminalExplosion(SpaceEntity* mySE, uint32 shipID, uint32 bubbleID, bool isGlobal=false) const;
     void SendBallInteractive(SpaceEntity* mySE, bool set = false) const;

@@ -63,7 +63,7 @@ void BallPark::Process(SpaceEntity* pSE, int32 tic) {
             mData->myVelocity.y *= 0.8691588785046729;
         } break;
         case GOTO: {
-            if (mData->IsUndocking())
+            if (pSE->IsShipSE() and pSE->GetShipSE()->GetShipItemRef()->IsUnDocking())
                 break;
 
             // there's not necessarily a target here...just a direction to point in space.

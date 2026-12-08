@@ -110,7 +110,6 @@ public:
     inline bool         IsAutoPilot() const             { return autoPilot; }
     inline bool         IsWarping() const               { return warpState.active; }
     inline bool         IsCloaked() const               { return cloaked; }
-    inline bool         IsUndocking() const             { return undocking; }
     inline bool         IsMassive() const               { return massive; }
 
     // Setters
@@ -133,7 +132,6 @@ public:
     inline void         SetCloaked(bool set=true)       { cloaked = set; }
     inline void         SetBallMode(uint8 set=0)        { ballMode = set; }
     inline void         SetTicStamp(int32 set=0)        { ticStamp = set; }
-    inline void         SetUndocking(bool set=true)     { undocking = set; }
     inline void         SentUpdates(bool set=true)      { sentUpdates = set; }
 
     inline void         SetUSF(float set)               { userSpeedFraction = set; }
@@ -211,5 +209,4 @@ private:
     bool                massive;
     bool                autoPilot;
     bool                cloaked;
-    bool                undocking;
 };

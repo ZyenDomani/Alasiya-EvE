@@ -12,6 +12,7 @@
 #include "Client.h"
 #include "EntityMgr.h"
 #include "ship/modules/ModuleItem.h"
+#include "GenericModule.h"
 
 ModuleItem::ModuleItem(uint32 _modID, const ItemType& _type, const ItemData& _data)
 : InventoryItem(_modID, _type, _data),
@@ -68,7 +69,7 @@ void ModuleItem::SetOnline(bool online/*false*/, bool isRig/*false*/) {
 
     if (pClient->IsDocked() or pClient->IsLogin())
         return;
-    if ((pClient->GetShipSE() != nullptr) and (pClient->IsUndock()))
+    if ((pClient->GetShipSE() != nullptr) and (m_Module->GetShipRef()->IsUnDocking()))
         return;
 
     GodmaEnvironment ge;

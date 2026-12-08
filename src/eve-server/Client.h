@@ -205,6 +205,7 @@ public:
     // docking, undocking, boarding & death transitions
     void                    UndockFromStation();
     void                    TryStationDocking();
+    void                    AcceptDocking();
     void                    DockToStation();
     void                    ResetAfterPodded();
     void                    ResetAfterPopped(Vector3d& position); // delete killed ship, reset to pod, add pod to system
@@ -246,11 +247,8 @@ public:
     bool                    IsJump() const                  { return (IsDriveJump() or IsGateJump() or IsWormholeJump()); }
     bool                    IsBoard() const                 { return (m_clientState == Player::State::Board); }
     // this uses shipSE
-    bool                    IsUndock() const                { return pShipSE->GetMoveData()->IsUndocking(); }
     bool                    IsInvul() const                 { return m_invul; }
     void                    SetInvul(bool invul = false);
-    bool                    IsUncloak() const               { return m_uncloak; }
-    void                    SetUncloak(bool uncloak = false){ m_uncloak = uncloak; }
     bool                    HasBeyonce() const              { return m_beyonce; }
     void                    SetBeyonce(bool beyonce = false){ m_beyonce = beyonce; }
     bool                    IsBubbleWait() const            { return m_bubbleWait; }
@@ -377,7 +375,6 @@ private:
     Timer                   m_pingTimer;
     Timer                   m_scanTimer;        // delay scan results based on skills/items
     Timer                   m_cloakTimer;       // jump cloak timer
-    Timer                   m_uncloakTimer;     // post-cloak action delay timer
     Timer                   m_invulTimer;
     Timer                   m_fleetTimer;       // apply fleet boost on undock/jump
     Timer                   m_clientTimer;      // process ticks for docked players
@@ -401,7 +398,6 @@ private:
     bool                    m_login;
     bool                    m_loaded;
     bool                    m_beyonce;
-    bool                    m_uncloak;
     bool                    m_showall;          // show all dynamics on ship scanner (ROLE_GMH)
     bool                    m_autoStop;         // auto-stop modules when target attrib is full
     bool                    m_autoAttack;       // drones auto-attack on new target

@@ -107,9 +107,6 @@ void NPC::Process() {
         sProfiler.AddTime(Profile::Type::npc, GetProfileTime() - profileStartTime);
 }
 
-void NPC::Orbit(SpaceEntity *pTargetSE) {
-}
-
 void NPC::UseShieldRecharge() {
     if (!sConfig.npc.UseRegen) {
         m_AI->DisableRepTimers(true, false);
