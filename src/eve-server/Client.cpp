@@ -90,7 +90,6 @@ m_stateTimer(0),
 m_pingTimer(PING_INTERVAL_MS),
 m_scanTimer(0),
 m_cloakTimer(0),
-m_uncloakTimer(0),
 m_invulTimer(0),
 m_fleetTimer(0),
 m_clientTimer(0),
@@ -114,7 +113,6 @@ m_invul(true),
 m_login(true),
 m_loaded(false),
 m_beyonce(false),
-m_uncloak(false),
 m_showall(false),
 m_autoStop(false),
 m_autoAttack(false),
@@ -353,9 +351,6 @@ void Client::ProcessClient() {
     if (m_charCreation)
         return;
 
-    //NOTE:  all the *Timers are actually SetTime +1s
-    // ...reason being is one tic to check (current tic +0), next tic to set (=1),  then another tic to hit (+2)
-
     m_profileStartTime = GetProfileTime();
 
     // client connection keepalive
@@ -437,10 +432,12 @@ void Client::ProcessClient() {
         m_scan->ProcessScan(m_scanProbe);
     }
 
+// fallback in case setstate didnt send correctly
     if (m_ballparkTimer.Enabled() and m_ballparkTimer.Check(false)) {
         _log(CLIENT__TIMER, "ProcessClient():  Ballpark Timer hit for %s(%u).", m_char->name(), m_char->itemID());
         m_ballparkTimer.Disable();
         SetBallPark();
+    }
 //cloak is for jumping
     if (pShipSE->GetMoveData()->IsCloaked() and m_cloakTimer.Check(false)) {
          _log(CLIENT__TIMER, "ProcessClient():  SetCloak to false for %s(%u)", m_char->name(), m_char->itemID());
@@ -459,11 +456,6 @@ void Client::ProcessClient() {
             case Player::State::Dock: {
                 _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Docking");
                 DockToStation();
-            } break;
-            case Player::State::Undock: {
-                sLog.Error("Client::Process", "InSpace and calling Undock.");
-                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Undock");
-                SetBallPark();
             } break;
             case Player::State::Killed: {
                 _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Killed");
@@ -487,9 +479,9 @@ void Client::ProcessClient() {
                 _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: Jump");
                 ExecuteJump();
             } break;
-            case Player::State::DriveJump: {
-                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: DriveJump");
-                ExecuteDriveJump();
+            case Player::State::CynoJump: {
+                _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: CynoJump");
+                ExecuteCynoJump();
             } break;
             case Player::State::WormholeJump: {
                 _log(CLIENT__TIMER, "ProcessClient()::CheckState():  case: WormholeJump");
@@ -792,6 +784,7 @@ void Client::SetBallPark() {
     // check for states that require more data
     switch (m_clientState) {
         case Player::State::Undock: {
+            SetInvulTimer(Player::Timer::UndockInvul);
             mData->SetSkipTic(false);
             mData->SetBallMode(Ball::Mode::GOTO);
             mData->SetHeading(m_movePoint);
@@ -814,14 +807,18 @@ void Client::SetBallPark() {
             m_system->SendGateActivity(m_system->GetEntityByID(m_toGateID));
             m_toGateID = 0;
         } break;
-        case Player::State::DriveJump: {
+        case Player::State::CynoJump: {
             SetInvulTimer(Player::Timer::JumpInvul);
             m_system->AddEntity(pShipSE);
-            JumpInEffect();
+            if (!pShipSE->GetMoveData()->IsCloaked())
+                m_system->SendJumpInEffect(pShipSE, "effects.JumpIn");
         } break;
         case Player::State::WormholeJump: {
             SetInvulTimer(Player::Timer::JumpInvul);
             SetCloakTimer(Player::Timer::JumpCloak);
+            m_system->AddEntity(pShipSE);
+        } break;
+        case Player::State::Login: {
             m_system->AddEntity(pShipSE);
         } break;
     }
@@ -894,7 +891,7 @@ void Client::DockToStation() {
     m_ship->SetDocked();
 
     //Check if player is in pod and have no ships in hangar, in which case they get a rookie ship for free
-    //   uhhh...what about traveling via pod to 'new/empty' station?  fuckit...it's a noob ship with civilian turrets
+    //   uhhh...what about traveling via pod to 'new/empty' station?  fuckit; sendit...it's a noob ship with civilian turrets, quite the opposite of OP.
     //  on live, SCC sends mail about the loss of the players ship, and offers a shiny, new, fully-fitted ship as replacement.  we dont....yet (cause our mail system doesnt work. l00z3r)
     // this needs to be done before player is docked
     if (m_ship->typeID() == EVEDB::invTypes::Capsule) {
@@ -928,7 +925,6 @@ void Client::UndockFromStation() {
 
     m_ship->Undock();   // fx processed here
 
-    SetInvulTimer(Player::Timer::UndockInvul);
     SetStateTimer(Player::State::Undock, Player::Timer::Undock);
     SetSessionTimer();
 }
@@ -1053,8 +1049,8 @@ void Client::Board(ShipSE* newShipSE)
         }
 
         m_ship->SetCustomInfo(ci);
-        m_ship->SetFlag(flagShipOffline);
-        m_ship->Eject();
+
+        // this will check for ship status after removing pilot skills.
         pShipSE->Eject();
 
         SetShip(newShipSE->GetShipItemRef());
@@ -1102,17 +1098,15 @@ void Client::Eject()
         pShipSE->Abandon();
         snprintf(ci, sizeof(ci), "Abandoned: %s(%u)", GetName(), m_char->itemID());
     } else {
-        snprintf(ci, sizeof(ci), "Ejected: %s(%u)", GetName(), m_char->itemID());
+        snprintf(ci, sizeof(ci), "Parked: %s(%u)", GetName(), m_char->itemID());
     }
 
     m_ship->SetCustomInfo(ci);
-    m_ship->SetPlayer(nullptr);
-    m_ship->SetFlag(flagShipOffline);
-    m_ship->Eject();
 
-    //UpdateOldShip(mySE->GetShipSE());
-    m_system->SendJettisonPacket(pShipSE);
-    BallPark::Stop(pShipSE->GetMoveData());
+    // this will check for ship status after removing pilot skills.
+    pShipSE->Eject();
+
+    ShipSE* oldShipSE = pShipSE;
 
     Vector3d capsulePosition(pShipSE->GetPosition());
     capsulePosition.MakeRandomPointOnSphere(m_ship->radius() + m_pod->radius() + MakeRandomInt(30, 120));
@@ -1132,20 +1126,18 @@ void Client::Eject()
         throw CustomError("There was a problem creating your pod in space.<br>You have been transfered to your home station.");
     }
 
-    newShipSE->SetLauncherID(pShipSE->GetID());
-    // lets allow eject from ANY sub-warp speed.
-    MoveData* mData = newShipSE->CreateMoveData();
-    if (mData == nullptr)
-        mData = newShipSE->CreateMoveData();
-    // xfer ship data to pod (and set pod to troll?)
-    mData->SetTrollData(pShipSE->GetMoveData());
-
+    newShipSE->SetLauncherID(oldShipSE->GetID());
     //  set shipSE to null.  this allows sending AddBalls when pod added to system
     SetShip(m_pod);
-    m_system->AddEntity(newShipSE);
     pShipSE = newShipSE;
 
     UpdateNewShip();
+    // lets allow eject from ANY sub-warp speed.
+    MoveData* mData = newShipSE->GetMoveData();
+    // xfer ship data to pod (and set pod to troll?)
+    mData->SetTrollData(oldShipSE->GetMoveData());
+    m_system->AddEntity(newShipSE);
+    m_system->SendJettisonPacket(newShipSE);
     // no timer...this should be immediate.
     //SetStateTimer(Player::State::Board, Player::Timer::Board);
     SendSessionChange();
@@ -1159,6 +1151,7 @@ void Client::ResetAfterPopped(Vector3d& position)
         CreateNewPod();
 
     m_pod->SetPosition(position);
+    ShipSE* oldShipSE = pShipSE;
 
     FactionData data = FactionData();
         data.allianceID = GetAllianceID();
@@ -1175,23 +1168,27 @@ void Client::ResetAfterPopped(Vector3d& position)
         throw CustomError("There was a problem creating your pod in space.<br>You have been transfered to your home station.");
     }
 
-    newShipSE->CreateMoveData();
-    newShipSE->SetLauncherID(pShipSE->GetID());
 
-    m_system->SendJettisonPacket(pShipSE);
     // nullify pilot before removing from bubble, which removes player from bubble map
-    pShipSE->SetPilot(nullptr);
+    oldShipSE->SetPilot(nullptr);
     // remove dead ship from bubble before calling SetShip() (it deletes pShipSE)
-    sBubbleMgr.Remove(pShipSE);
-    //  set shipSE to null.  this allows sending AddBalls when pod added to system
-    SetShip(m_pod);
+    sBubbleMgr.Remove(oldShipSE);
+
     // just in case something's a bit off, reset pod to full
     m_pod->Heal();
+    newShipSE->SetLauncherID(oldShipSE->GetID());
+    //  set shipSE to null.  this allows sending AddBalls when pod added to system
+    SetShip(m_pod);
+
     pShipSE = newShipSE;
+    UpdateNewShip();
+    MoveData* mData = newShipSE->GetMoveData();
+    // xfer ship data to pod (and set pod to troll?)
+    mData->SetTrollData(oldShipSE->GetMoveData());
     // add pod to system
     m_system->AddEntity(newShipSE);
+    m_system->SendJettisonPacket(newShipSE);
 
-    UpdateNewShip();
     //SetStateTimer(Player::State::Killed, Player::Timer::Killed);
     SendSessionChange();
 }
@@ -1264,7 +1261,7 @@ ShipItemRef Client::SpawnNewRookieShip(uint32 stationID) {
     /** @todo  create/send mail from scc about lost ship as needed....create char uses this method also */
     //create rookie ship of appropriate type
     using namespace Char;
-    uint16 shipID(0), gunID = 0;
+    uint16 shipID = 0, gunID = 0;
     switch (m_char->race()) {
         case Race::Caldari: {
             gunID = Rookie::Weapon::Caldari;
@@ -1336,7 +1333,7 @@ bool Client::IsJetcanAvalible() {
     return true;
 }
 
-// this main packet builder should be in system and either keep list or ask each client for individual data.  client preferred
+// this main packet builder should be in system and ask each pilot for individual data.
 PyRep *Client::GetAggressors() const {
     PyDict* dict(nullptr);
     /*
@@ -1372,73 +1369,65 @@ void Client::StargateJump(int32 fromGateID, int32 toGateID) {
         return;
     }
 
+    // this is where we can put the msgs about system closed or w/e  (or do we want to call sysmgr for that?  ...probabaly)
 
-    // this is where we can put the msgs about system closed or w/e  (or do we want to call sysmgr for that?)
-
-    // add jump to mapDynamicData for showing in StarMap (F10)    -allan 06Mar14
-    MapDB::AddJump(m_systemData.systemID);
-
-    m_toGateID = toGateID;
-    pShipSE->Jump(fromGateID);
+    pShipSE->Jump(fromGateID, true);
 
     char ci[25];
     snprintf(ci, sizeof(ci), "Jumping:%u", m_toGateID);
     m_ship->SetCustomInfo(ci);
 
     // set dest data
+    m_toGateID = toGateID;
     m_movePoint = toGateData.position;
-    // Make Jump-In point a random spot on ~10km radius sphere about the stargate radius
-    m_movePoint.MakeRandomPointOnSphereLayer(toGateData.radius + 5500, toGateData.radius + 9500);
     m_moveSystemID = toGateData.systemID;
+    m_movePoint.MakeRandomPointOnSphereLayer(toGateData.radius + 5500, toGateData.radius + 9500);
 
-    //delay the move 4sec so they can see the JumpOut animation
     SetStateTimer(Player::State::GateJump, Player::Timer::Jumping);
 }
 
-void Client::CynoJump(InventoryItemRef beacon) {
+// cyno class is incomplete
+void Client::CynoJump(InventoryItemRef beaconRef) {
     if ((m_clientState != Player::State::Idle) or m_stateTimer.Enabled()) {
         sLog.Error("Client","%s: CynoJump called when a move is already pending. Ignoring.", m_char->name());
         /** @todo  send error to client here */
         return;
     }
+    if (beaconRef.get() == nullptr)
+        return;
 
-    MapDB::AddJump(m_locationID);
+    pShipSE->Jump(beaconRef->itemID(), false);
 
-    m_moveSystemID = beacon->locationID();
-    MapDB::AddJump(m_moveSystemID);
-    m_char->VisitSystem(m_moveSystemID);
+    m_movePoint = beaconRef->position();
+    m_moveSystemID = beaconRef->locationID();
+    uint16 distance = beaconRef->radius() + pShipSE->GetRadius();
+    m_movePoint.MakeRandomPointOnSphereLayer(distance + 500, distance + 2500);
 
-    JumpOutEffect(GetShipID());
-
-    m_movePoint = beacon->position();
-    m_movePoint.MakeRandomPointOnSphere(2000);
-
-    SetStateTimer(Player::State::DriveJump, Player::Timer::Jumping);
+    SetStateTimer(Player::State::CynoJump, Player::Timer::Jumping);
 }
 
-void Client::WormholeJump(InventoryItemRef wormhole) {
+// wh class is incomplete
+void Client::WormholeJump(InventoryItemRef origWhRef) {
     if ((m_clientState != Player::State::Idle) or m_stateTimer.Enabled()) {
         sLog.Error("Client","%s: WormholeJump called when a move is already pending. Ignoring.", m_char->name());
         /** @todo  send error to client here */
         return;
     }
-
-    // Get destination wormhole position and start jump timer
-    m_moveSystemID = wormhole->GetAttribute(AttrWormholeTargetSystem1).get_uint32();
-    InventoryItemRef destWh;
-    if (destWh.get() == nullptr)
+    if (origWhRef.get() == nullptr)
         return;
 
-    MapDB::AddJump(m_locationID);
-    // fixme pShipSE->DestinyMgr()->SendJumpOutWormhole(wormhole->itemID());
-    // fixme pShipSE->DestinyMgr()->SendWormholeActivity(wormhole->itemID());
+    // Get destination wormhole
+    InventoryItemRef destWhRef = sItemFactory.GetItemRefFromID(origWhRef->GetAttribute(AttrWormholeTargetSystem2).get_uint32());
+    if (destWhRef.get() == nullptr)
+        return;
 
-    destWh = sItemFactory.GetItemRefFromID(wormhole->GetAttribute(AttrWormholeTargetSystem2).get_uint32());
+    pShipSE->Jump(origWhRef->itemID(), true);
 
-    MapDB::AddJump(m_moveSystemID);
-    m_char->VisitSystem(m_moveSystemID);
-    m_movePoint = destWh->position();
-    m_movePoint.MakeRandomPointOnSphere(2000);
+    m_movePoint = destWhRef->position();
+    m_moveSystemID = origWhRef->GetAttribute(AttrWormholeTargetSystem1).get_uint32();
+    uint16 distance = destWhRef->radius() + pShipSE->GetRadius();
+    m_movePoint.MakeRandomPointOnSphereLayer(distance - 1500, distance + 3500);
+
     SetStateTimer(Player::State::WormholeJump, Player::Timer::Jumping);
 }
 
@@ -1450,7 +1439,7 @@ void Client::ExecuteJump() {
         return;
     }
 
-    // add jump to mapDynamicData for showing in StarMap (F10)    -allan 06Mar14
+    // add jump to mapDynamicData for showing in StarMap(F10)    -allan 06Mar14
     MapDB::AddJump(m_moveSystemID);
     // used for showing Visited Systems in StarMap(F10)  -allan 30Jan14
     m_char->VisitSystem(m_moveSystemID);
@@ -1460,27 +1449,25 @@ void Client::ExecuteJump() {
 
     MoveToLocation(m_moveSystemID, m_movePoint);
 
-    SetBallParkTimer(Player::Timer::Jump);
-
     m_movePoint = NULL_ORIGIN;
     m_moveSystemID = 0;
 }
 
-void Client::ExecuteDriveJump() {
+void Client::ExecuteCynoJump() {
     if (m_movePoint == NULL_ORIGIN) {
         m_clientState = Player::State::Idle;
-        _log(AUTOPILOT__TRACE, "ExecuteDriveJump() - movePoint = null; state set to Idle");
+        _log(AUTOPILOT__TRACE, "ExecuteCynoJump() - movePoint = null; state set to Idle");
         /** @todo  send error to client here */
         return;
     }
 
+    MapDB::AddJump(m_moveSystemID);
+    m_char->VisitSystem(m_moveSystemID);
+
     //OnScannerInfoRemoved  - no args.  flushes current scan data in client
     SendNotification("OnScannerInfoRemoved", "charid", new PyTuple(0), true);  // this is sequenced
-    pShipSE->Jump(false);
 
     MoveToLocation(m_moveSystemID, m_movePoint);
-    //verify this...may need to update sysinfo here
-    SetBallParkTimer(Player::Timer::Jump);
 
     m_movePoint = NULL_ORIGIN;
     m_moveSystemID = 0;
@@ -1494,20 +1481,19 @@ void Client::ExecuteWormholeJump() {
         return;
     }
 
+    MapDB::AddJump(m_moveSystemID);
+    m_char->VisitSystem(m_moveSystemID);
+
     //OnScannerInfoRemoved  - no args.  flushes current scan data in client
     SendNotification("OnScannerInfoRemoved", "charid", new PyTuple(0), true);  // this is sequenced
-    pShipSE->Jump(false);
 
     MoveToLocation(m_moveSystemID, m_movePoint);
-    //verify this...may need to update sysinfo here
-    SetBallParkTimer(Player::Timer::Jump);
 
     m_movePoint = NULL_ORIGIN;
     m_moveSystemID = 0;
 }
 
-void Client::SetBallParkTimer(uint32 time/*Player::Timer::Default*/)
-{
+void Client::SetBallParkTimer(uint32 time/*Player::Timer::Default*/) {
     if (time == 0) {
         m_ballparkTimer.Disable();
         _log(CLIENT__TIMER, "%s: Ballpark Timer Disabled", m_char->name());
@@ -1518,12 +1504,12 @@ void Client::SetBallParkTimer(uint32 time/*Player::Timer::Default*/)
         return;
 
     m_setStateSent = false;
-    _log(CLIENT__TIMER, "%s: Ballpark Timer set at %ums.  current state time is %ums", m_char->name(), time, m_ballparkTimer.GetCurrentTime());
+    _log(CLIENT__TIMER, "%s: Ballpark Timer set at %ums.  current state time is %ums", \
+            m_char->name(), time, m_ballparkTimer.GetCurrentTime());
     m_ballparkTimer.Start(time);
 }
 
-void Client::SetCloakTimer(uint32 time/*Player::Timer::Default*/)
-{
+void Client::SetCloakTimer(uint32 time/*Player::Timer::Default*/) {
     if (time == 0) {
         m_cloakTimer.Disable();
         if (pShipSE != nullptr)
@@ -1535,7 +1521,8 @@ void Client::SetCloakTimer(uint32 time/*Player::Timer::Default*/)
     if (m_cloakTimer.Enabled())
         return;
 
-    _log(CLIENT__TIMER, "%s: Cloak Timer set at %ums.   current state time is %ums", m_char->name(), time, m_cloakTimer.GetCurrentTime());
+    _log(CLIENT__TIMER, "%s: Cloak Timer set at %ums.   current state time is %ums", \
+            m_char->name(), time, m_cloakTimer.GetCurrentTime());
     m_cloakTimer.Start(time);
     if (m_login)
         return;
@@ -1543,8 +1530,7 @@ void Client::SetCloakTimer(uint32 time/*Player::Timer::Default*/)
         pShipSE->GetMoveData()->SetCloaked(true);
 }
 
-void Client::SetInvulTimer(uint32 time/*Player::Timer::Default*/)
-{
+void Client::SetInvulTimer(uint32 time/*Player::Timer::Default*/) {
     if (time == 0) {
         m_invul = false;
         m_invulTimer.Disable();
@@ -1555,14 +1541,14 @@ void Client::SetInvulTimer(uint32 time/*Player::Timer::Default*/)
     if (m_invulTimer.Enabled())
         return;
 
-    _log(CLIENT__TIMER, "%s: Invul Timer set at %ums.   current state time is %ums", m_char->name(), time, m_invulTimer.GetCurrentTime());
+    _log(CLIENT__TIMER, "%s: Invul Timer set at %ums.   current state time is %ums", \
+            m_char->name(), time, m_invulTimer.GetCurrentTime());
 
     m_invulTimer.Start(time);
       m_invul = true;
 }
 
-void Client::SetStateTimer(int8 state, uint32 time/*Player::Timer::Default*/)
-{
+void Client::SetStateTimer(int8 state, uint32 time/*Player::Timer::Default*/) {
     if (time == 0) {
         m_stateTimer.Disable();
         _log(CLIENT__TIMER, "%s: State Timer Disabled", m_char->name());
@@ -1578,30 +1564,16 @@ void Client::SetStateTimer(int8 state, uint32 time/*Player::Timer::Default*/)
     m_stateTimer.Start(time);
 }
 
-// these next two are for sending jump effects (easier to test here)
-/** @todo  these jumpfx are incomplete */
-void Client::JumpInEffect()
-{/*
-    if (pShipSE != nullptr)
-        if (pShipSE->DestinyMgr() != nullptr)
-            if (!pShipSE->GetMoveData()->IsCloaked())
-                pShipSE->DestinyMgr()->SendJumpInEffect("effects.JumpIn");*/
-}
-
-void Client::JumpOutEffect(uint32 locationID)
-{/*
-    if (pShipSE != nullptr)
-        if (pShipSE->DestinyMgr() != nullptr)
-            if (!pShipSE->GetMoveData()->IsCloaked())
-                pShipSE->DestinyMgr()->SendJumpOutEffect("effects.JumpOut", locationID);*/
-}
+// remove these next two
+void Client::JumpInEffect() {}
+void Client::JumpOutEffect(uint32 locationID) {}
 
 std::string Client::GetStateName(int8 state)
 {
     switch (state) {
         case Player::State::Idle:               return "Idle";
         case Player::State::GateJump:           return "Jump";
-        case Player::State::DriveJump:          return "DriveJump";
+        case Player::State::CynoJump:          return "CynoJump";
         case Player::State::WormholeJump:       return "WormholeJump";
         case Player::State::Dock:               return "Dock";
         case Player::State::Undock:             return "Undock";
@@ -1921,25 +1893,25 @@ void Client::UpdateSession()
     uint32 stationID = m_char->stationID();
     uint32 solarsystemID = m_char->solarSystemID();
     if (sDataMgr.IsStation(stationID)) {
-        pSession->Clear("solarsystemid");               //must be 0 in station
         pSession->Clear("shipid");                      //must be 0 in station
+        pSession->Clear("solarsystemid");               //must be 0 in station
         pSession->SetInt("stationid", stationID);
+        pSession->SetInt("locationid", stationID);
         pSession->SetInt("stationid2", stationID);      // client uses this for container location checks
         pSession->SetInt("worldspaceid", 0);            // all zero in logs, but 200+ refs in code
-        pSession->SetInt("locationid", stationID);
     } else {
         pSession->Clear("stationid");
         pSession->Clear("stationid2");
         pSession->Clear("worldspaceid");
-        pSession->SetInt("solarsystemid", solarsystemID); // used to tell client they are in space
-        pSession->SetInt("locationid", solarsystemID);
         pSession->SetInt("shipid", m_shipId);
+        pSession->SetInt("locationid", solarsystemID);
+        pSession->SetInt("solarsystemid", solarsystemID); // used to tell client they are in space
     }
 
     // solarsystemid2 is used by client to determine current system.  NOTE:  *MUST* be set to current system.
+    pSession->SetInt("regionid", m_char->regionID());
     pSession->SetInt("solarsystemid2", solarsystemID);
     pSession->SetInt("constellationid", m_char->constellationID());
-    pSession->SetInt("regionid", m_char->regionID());
 }
 
 void Client::UpdateSessionInt(const char* varName, int value)

@@ -71,7 +71,7 @@ private:
  * Wormhole Space Classes
  *
  * W-space systems fall into one of six classes:
- *
+ * Class 0 is K-space (rare)
  * Unknown Space - Class 1-3
  * Dangerous Unknown Space - Class 4 and 5
  * Deadly Unknown Space - Class 6

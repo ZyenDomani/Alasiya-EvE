@@ -766,88 +766,92 @@ void DroneSE::SetResists() {
 
 void DroneSE::UpdateDroneWithSkills() {
     bool update(!m_abandoned);
+    Character* pChar = m_pShipSE->GetPilot()->GetChar().get();
 
     // first, start with basic skills applicable to all drones...
     //Drone Sharpshooting     Increases drone optimal range. (maxrange)
-    float newValue(m_self->GetAttribute(AttrMaxRange).get_float());
-    newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::DroneSharpshooting, true))));
+    float newValue = m_self->GetAttribute(AttrMaxRange).get_float();
+    newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::DroneSharpshooting, true))));
     m_self->SetAttribute(AttrMaxRange, newValue, update);
     //Drone Navigation    5% increase in drone MicroWarpdrive speed per level.
     newValue = m_self->GetAttribute(AttrMaxVelocity).get_float();
-    newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::DroneNavigation, true))));
+    newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::DroneNavigation, true))));
     m_self->SetAttribute(AttrMaxVelocity, newValue, update);
-        //Drone Interfacing   20% bonus to drone damage, drone mining yield per level.
+    //Drone Interfacing   20% bonus to drone damage, drone mining yield per level.
     if (m_self->groupID() == EVEDB::invGroups::Mining_Drone) {
         newValue = m_self->GetAttribute(AttrMiningAmount).get_float();
-        newValue *= (1 + (0.2f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::DroneInterfacing, true))));
+        newValue *= (1 + (0.2f * (pChar->GetSkillLevel(EvESkill::DroneInterfacing, true))));
         m_self->SetAttribute(AttrMiningAmount, newValue, update);
     } else {
         newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
-        newValue *= (1 + (0.2f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::DroneInterfacing, true))));
+        newValue *= (1 + (0.2f * (pChar->GetSkillLevel(EvESkill::DroneInterfacing, true))));
         m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
     }
     //Drone Durability    5% bonus to drone shield, armor and hull hit points per level.
     newValue = m_self->GetAttribute(AttrHP).get_float();
-    newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::DroneDurability, true))));
+    newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::DroneDurability, true))));
     m_self->SetAttribute(AttrHP, newValue, update);
     newValue = m_self->GetAttribute(AttrShieldCapacity).get_float();
-    newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::DroneDurability, true))));
+    newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::DroneDurability, true))));
     m_self->SetAttribute(AttrShieldCapacity, newValue, update);
     // set current shield amount to new capacity value also
     m_self->SetAttribute(AttrShieldCharge, newValue, update);
     newValue = m_self->GetAttribute(AttrArmorHP).get_float();
-    newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::DroneDurability, true))));
+    newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::DroneDurability, true))));
     m_self->SetAttribute(AttrArmorHP, newValue, update);
 
     // now, check types & groups for specific skills...
-    // Repair Drone Operation  5% increased repair amount per level.
-    if (m_self->groupID() == EVEDB::invGroups::Logistic_Drone) {
-        if (m_self->HasAttribute(AttrEntityArmorRepairDuration)) {
-            newValue = m_self->GetAttribute(AttrEntityArmorRepairDuration).get_float();
-            newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::RepairDroneOperation, true))));
-            m_self->SetAttribute(AttrEntityArmorRepairDuration, newValue, update);
-        } else if (m_self->HasAttribute(AttrEntityShieldBoostDuration)) {
-            newValue = m_self->GetAttribute(AttrEntityShieldBoostDuration).get_float();
-            newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::RepairDroneOperation, true))));
-            m_self->SetAttribute(AttrEntityShieldBoostDuration, newValue, update);
-        }
-    }
+    switch (m_self->groupID()) {
+        // Repair Drone Operation  5% increased repair amount per level.
+        case EVEDB::invGroups::Logistic_Drone: {
+            if (m_self->HasAttribute(AttrEntityArmorRepairDuration)) {
+                newValue = m_self->GetAttribute(AttrEntityArmorRepairDuration).get_float();
+                newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::RepairDroneOperation, true))));
+                m_self->SetAttribute(AttrEntityArmorRepairDuration, newValue, update);
+            } else if (m_self->HasAttribute(AttrEntityShieldBoostDuration)) {
+                newValue = m_self->GetAttribute(AttrEntityShieldBoostDuration).get_float();
+                newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::RepairDroneOperation, true))));
+                m_self->SetAttribute(AttrEntityShieldBoostDuration, newValue, update);
+            }
+        } break;
 
-    if (m_self->groupID() == EVEDB::invGroups::Combat_Drone) {
-        if (m_self->type().volume() < 20) {
-            // 24241   Combat Drone Operation   5% Bonus to drone damage of light and medium drones per level.
+        case EVEDB::invGroups::Combat_Drone: {
+            if (m_self->type().volume() < 20) {
+                // 24241   Combat Drone Operation   5% Bonus to drone damage of light and medium drones per level.
+                newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
+                newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::CombatDroneOperation, true))));
+                m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
+            } else if (m_self->type().volume() > 20) {
+                // 3441    Heavy Drone Operation  5% Bonus to heavy drone damage per level.
+                newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
+                newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::HeavyDroneOperation, true))));
+            }
+                m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
+        } break;
+
+        case EVEDB::invGroups::Fighter_Bomber: {
+            // Fighter Bombers  20% increase in fighter bomber damage per level.
             newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
-            newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::CombatDroneOperation, true))));
+            newValue *= (1 + (0.2f * (pChar->GetSkillLevel(EvESkill::FighterBombers, true))));
             m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
-        } else if (m_self->type().volume() > 20) {
-            // 3441    Heavy Drone Operation  5% Bonus to heavy drone damage per level.
+        } break;
+
+        case EVEDB::invGroups::Fighter_Drone: {
+            // Fighters   20% increase in fighter damage per level.
             newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
-            newValue *= (1 + (0.05f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::HeavyDroneOperation, true))));
+            newValue *= (1 + (0.2f * (pChar->GetSkillLevel(EvESkill::Fighters, true))));
+            m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
+        } break;
+    /*
+        case EVEDB::invGroups::Sentry_Drone: {
+            //  not sure what these are yet...
+            // Sentry Drone Interfacing   5% bonus to Sentry Drone damage per level. ?
+            newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
+            newValue *= (1 + (0.05f * (pChar->GetSkillLevel(EvESkill::SentryDroneInterfacing, true))));
             m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
         }
+    */
     }
-
-    if (m_self->groupID() == EVEDB::invGroups::Fighter_Bomber) {
-        // Fighter Bombers  20% increase in fighter bomber damage per level.
-        newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
-        newValue *= (1 + (0.2f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::FighterBombers, true))));
-        m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
-    }
-    if (m_self->groupID() == EVEDB::invGroups::Fighter_Drone) {
-        // Fighters   20% increase in fighter damage per level.
-        newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
-        newValue *= (1 + (0.2f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::Fighters, true))));
-        m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
-    }
-
-    /*  not sure what these are yet...
-    if (m_self->groupID() == EVEDB::invGroups::Sentry_Drone) {
-        // Sentry Drone Interfacing   5% bonus to Sentry Drone damage per level. ?
-        newValue = m_self->GetAttribute(AttrDamageMultiplier).get_float();
-        newValue *= (1 + (0.2f * (m_pShipSE->GetPilot()->GetChar()->GetSkillLevel(EvESkill::SentryDroneInterfacing, true))));
-        m_self->SetAttribute(AttrDamageMultiplier, newValue, update);
-    } */
-
 
     // last, do specializations...not sure how im gonna do these without checking for every item for each type
     /* 12484   Amarr Drone Specialization         advanced Amarr drones. 2% bonus to advanced Amarr drone damage per level.

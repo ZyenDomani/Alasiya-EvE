@@ -71,39 +71,47 @@
 
 NPCAI::NPCAI(NPC* mySE)
 : myNPC(mySE),
-  m_attackTarget(nullptr),
- // m_missileTarget(nullptr),
-  m_self(mySE->GetSelf()),
-  m_useSigRadius(false),
-  m_useSecondTarget(false),
-  m_useTargSwitching(false),
-  m_size(NPC::Size::None),
-  m_state(NPCAI::State::Idle),
-  m_maxLockedTargets(-1),
-  //m_effectID(0),
-  m_attackDelayMin(-1),
-  m_attackDelayMax(-1),
-  m_missileLaunchSpeed(-1),
-  m_maxSpeed(0),
-  m_cruiseSpeed(0),
-  m_missileID(0),
-  m_sigRadModifier(6.0f),
-  m_flyRange(0.0),
-  m_flyRangeSq(0.0),
-  m_missileRange(0.0),
-  m_chaseTimeEnd(0),
-  m_switchTargChance(0.0f),
-  m_trackingSpeed(0.0f),
-  m_damageMultiplier(1.0f),
-  m_defenderChance(0.0f),
-  m_armorRepairDelayChance(0.0f),
-  m_shieldBoosterDelayChance(0.0f),
-  // timers
-  m_missileTimer(0),
-  m_findTargetTimer(0),
-  m_warpOutTimer(0),
-  m_retargetTimer(0),
-  m_homePoint(NULL_ORIGIN)
+m_attackTarget(nullptr),
+m_missileTarget(nullptr),
+m_self(mySE->GetSelf()),
+m_homePoint(NULL_ORIGIN),
+m_chaseTimeEnd(0),
+m_flyRange(0.0),
+m_flyRangeSq(0.0),
+m_missileRange(0.0),
+m_attackSpeed(0),
+m_chaseDelayMs(0),
+m_attackDelayMin(0),
+m_attackDelayMax(0),
+m_chaseDurationMs(0),
+m_missileLaunchSpeed(0),
+m_missileTimer(0),
+m_warpOutTimer(0),
+m_retargetTimer(0),
+m_findTargetTimer(0),
+m_sigRadModifier(0.0f),
+m_switchTargChance(0.0f),
+m_trackingSpeed(0.0f),
+m_damageMultiplier(0.0f),
+m_defenderChance(0.0f),
+m_armorRepairDelayChance(0.0f),
+m_shieldBoosterDelayChance(0.0f),
+m_chaseDelayChance(0.0f),
+m_chaseDurationChance(0.0f),
+m_fxID(0),
+m_turretID(0),
+m_size(NPC::Size::None),
+m_armorFxID(0),
+m_shieldFxID(0),
+m_maxSpeed(0),
+m_cruiseSpeed(0),
+m_missileID(0),
+m_state(NPCAI::State::Idle),
+m_maxLockedTargets(0),
+m_stress(StressTestMgr::Mode::Invalid),
+m_useSigRadius(false),
+m_useSecondTarget(false),
+m_useTargSwitching(false)
 {
     assert(myNPC != nullptr);
     assert(m_self.get() != nullptr);
@@ -1599,6 +1607,7 @@ void NPCAI::SetIdle() {
     SystemBubble* pBubble = myNPC->SysBubble();
     if ((pBubble != nullptr) and (m_stress or (pBubble->IsAnomaly() or pBubble->IsIncursion() or pBubble->IsMission()))) {
         BallPark::Stop(myNPC->GetMoveData());
+        myNPC->GetMoveData()->SetSkipTic(true);
         return;
     }
 
@@ -3187,7 +3196,6 @@ void NPCAI::SetMode(uint8 mode, SpaceEntity* pTargetSE /*nullptr*/) {
         default:
         case StressTestMgr::Mode::Idle: {
             SetIdle();
-            myNPC->GetMoveData()->SetSkipTic();
         } break;
         case StressTestMgr::Mode::Orbit: {
             if (pTargetSE != nullptr) {

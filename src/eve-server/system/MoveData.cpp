@@ -83,7 +83,7 @@ void MoveData::Clear() {
     activeSpeedFraction = 0.0f;
     ballMode = Ball::Mode::STOP;
     moveDelay = false;
-    skipTic = true;
+    skipTic = false;
     alignTo = false;
     paused = false;
     posHack = false;

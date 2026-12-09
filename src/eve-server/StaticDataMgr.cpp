@@ -1944,20 +1944,20 @@ PyTuple* StaticDataMgr::CreateFormationTuple() {
     diamond.name = "Diamond";
     // Slot 1: Starboard / Right Wing Anchor
     diamond.pos1.x =  150.0;
-    diamond.pos1.x =    0.0;
-    diamond.pos1.x =    0.0;
+    diamond.pos1.y =    0.0;
+    diamond.pos1.z =    0.0;
     // Slot 2: Vanguard Nose Anchor (Leads ahead)
     diamond.pos2.x =    0.0;
-    diamond.pos2.x =    0.0;
-    diamond.pos2.x =  150.0;
+    diamond.pos2.y =    0.0;
+    diamond.pos2.z =  150.0;
     // Slot 3: Port / Left Wing Anchor
     diamond.pos3.x = -150.0;
-    diamond.pos3.x =    0.0;
-    diamond.pos3.x =    0.0;
+    diamond.pos3.y =    0.0;
+    diamond.pos3.z =    0.0;
     // Slot 4: Rear Guard Tail Anchor (Trails behind)
     diamond.pos4.x =    0.0;
-    diamond.pos4.x =    0.0;
-    diamond.pos4.x = -150.0;
+    diamond.pos4.y =    0.0;
+    diamond.pos4.z = -150.0;
     res->SetItem(0, diamond.Encode());
 
     // ============================================================================
@@ -1967,20 +1967,20 @@ PyTuple* StaticDataMgr::CreateFormationTuple() {
     arrow.name = "Arrow";
     // Slot 1: Inner Starboard Echelon
     arrow.pos1.x =  100.0;
-    arrow.pos1.x =    0.0;
-    arrow.pos1.x =  -50.0;
+    arrow.pos1.y =    0.0;
+    arrow.pos1.z =  -50.0;
     // Slot 2: Outer Starboard Echelon
     arrow.pos2.x =  200.0;
-    arrow.pos2.x =    0.0;
-    arrow.pos2.x = -100.0;
+    arrow.pos2.y =    0.0;
+    arrow.pos2.z = -100.0;
     // Slot 3: Inner Port Echelon
     arrow.pos3.x = -100.0;
-    arrow.pos3.x =    0.0;
-    arrow.pos3.x =  -50.0;
+    arrow.pos3.y =    0.0;
+    arrow.pos3.z =  -50.0;
     // Slot 4: Outer Port Echelon
     arrow.pos4.x = -200.0;
-    arrow.pos4.x =    0.0;
-    arrow.pos4.x = -100.0;
+    arrow.pos4.y =    0.0;
+    arrow.pos4.z = -100.0;
     res->SetItem(1, arrow.Encode());
 
     // ============================================================================
@@ -1992,20 +1992,20 @@ PyTuple* StaticDataMgr::CreateFormationTuple() {
     wall.name = "Wall";
     // Slot 1: Tight Inner Starboard Step
     wall.pos1.x =   60.0;
-    wall.pos1.x =    0.0;
-    wall.pos1.x =    0.0;
+    wall.pos1.y =    0.0;
+    wall.pos1.z =    0.0;
     // Slot 2: Outer Starboard Wing Tip
     wall.pos2.x =  120.0;
-    wall.pos2.x =    0.0;
-    wall.pos2.x =    0.0;
+    wall.pos2.y =    0.0;
+    wall.pos2.z =    0.0;
     // Slot 3: Tight Inner Port Step
     wall.pos3.x =  -60.0;
-    wall.pos3.x =    0.0;
-    wall.pos3.x =    0.0;
+    wall.pos3.y =    0.0;
+    wall.pos3.z =    0.0;
     // Slot 4: Outer Port Wing Tip
     wall.pos4.x = -120.0;
-    wall.pos4.x =    0.0;
-    wall.pos4.x =    0.0;
+    wall.pos4.y =    0.0;
+    wall.pos4.z =    0.0;
     res->SetItem(2, wall.Encode());
 
     // ============================================================================
@@ -2017,20 +2017,20 @@ PyTuple* StaticDataMgr::CreateFormationTuple() {
     line.name = "Line";
     // Slot 1: Immediately behind Leader
     line.pos1.x =    0.0;
-    line.pos1.x =    0.0;
-    line.pos1.x =  -80.0;
+    line.pos1.y =    0.0;
+    line.pos1.z =  -80.0;
     // Slot 2: Second in Column tail
     line.pos2.x =    0.0;
-    line.pos2.x =    0.0;
-    line.pos2.x = -160.0;
+    line.pos2.y =    0.0;
+    line.pos2.z = -160.0;
     // Slot 3: Third in Column tail
     line.pos3.x =    0.0;
-    line.pos3.x =    0.0;
-    line.pos3.x = -240.0;
+    line.pos3.y =    0.0;
+    line.pos3.z = -240.0;
     // Slot 4: Rear Anchor point caboose
     line.pos4.x =    0.0;
-    line.pos4.x =    0.0;
-    line.pos4.x = -320.0;
+    line.pos4.y =    0.0;
+    line.pos4.z = -320.0;
     res->SetItem(3, line.Encode());
 
     /** @todo  add 'new' npc formations here and method to get formation by id */

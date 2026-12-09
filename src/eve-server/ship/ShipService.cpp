@@ -165,10 +165,6 @@ PyResult ShipBound::Handle_Board(PyCallArgs &call) {
         throw CustomError("You cannot eject current ship with an active Cyno Field.");
     }
 
-    //  do we need this? yes....this needs more work in destiny to implement correctly
-    //if (pShipSE->DestinyMgr()->GetSpeed() > 20)
-    //    throw CustomError("You cannot eject current ship while moving faster than 20m/s.");
-
     SystemManager* pSysMgr = pClient->SystemMgr();
     if (pSysMgr == nullptr) {
         codelog(CLIENT__ERROR, "%s: Client has no system manager!", call.client->GetName());
@@ -189,10 +185,6 @@ PyResult ShipBound::Handle_Board(PyCallArgs &call) {
     }
 
     //CantBoardTargeted
-
-    //  do we need this? yes....this needs more work in destiny to implement correctly
-    //if (pShipSE->DestinyMgr()->GetSpeed() > 20)
-    //    throw CustomError("You cannot board the ship while it's moving faster than 20m/s.");
 
     // should we eject player here and deny boarding new ship, or just leave char in current ship and return?
     if (!pShipSE->GetShipItemRef()->ValidateBoardShip(pClient->GetChar()))
@@ -242,10 +234,6 @@ PyResult ShipBound::Handle_Eject(PyCallArgs &call) {
         throw CustomError("You cannot eject with an active Cyno Field.");
     }
 
-    //  do we need this? yes....this needs more work in destiny to implement correctly
-    //if (pShipSE->DestinyMgr()->GetSpeed() > 20)
-    //    throw CustomError("You cannot eject current ship while moving faster than 20m/s.");
-
     pClient->Eject();
 
     /* return error msg from this call, if applicable (not sure how yet), else nodeid and timestamp */
@@ -256,7 +244,6 @@ PyResult ShipBound::Handle_Eject(PyCallArgs &call) {
     return tuple;
 }
 
-// NOTE  LeaveShip and ActivateShip are working.  dont fuck with them
 /* only called when docked. */
 PyResult ShipBound::Handle_LeaveShip(PyCallArgs &call)
 {
@@ -667,9 +654,11 @@ PyResult ShipBound::Handle_Drop(PyCallArgs &call)
 
     //  missing launch error throw msgs.... LaunchCPWarning, LaunchUpgradePlatformWarning
     //   - these are thrown before item is launched and will negate entire launch group until warning is approved, then entire group is reprocessed
-/*
+    
+/* this should be sent for all dropped items
+make std::vector<pSE> of dropped items, then loop here
     if (shipDrop)
-        pClient->GetShipSE()->DestinyMgr()->SendJettisonPacket();*/
+        sysmgr->SendJettisonPacket();*/
 
     return dict;
 }
@@ -916,7 +905,7 @@ PyResult ShipBound::Handle_Jettison(PyCallArgs &call) {
                 sSE->SetPosition(position);
                 sRef->SaveItem();
                 pSysMgr->AddEntity(sSE);
-                pSysMgr->SendJettisonPacket(mySE);
+                pSysMgr->SendJettisonPacket(sSE);
                 itr = args.ints.erase(itr);
             } break;
             case EVEDB::invCategories::Orbitals: {
@@ -963,7 +952,7 @@ PyResult ShipBound::Handle_Jettison(PyCallArgs &call) {
                 sRef->SaveItem();
                 CustomsSE* sSE(new CustomsSE(sRef, *m_manager, pSysMgr, data));
                 pSysMgr->AddEntity(sSE);
-                pSysMgr->SendJettisonPacket(mySE);
+                pSysMgr->SendJettisonPacket(sSE);
                 itr = args.ints.erase(itr);
             } break;
             case EVEDB::invCategories::Deployable: {
@@ -979,7 +968,7 @@ PyResult ShipBound::Handle_Jettison(PyCallArgs &call) {
                 dSE->SetPosition(position);
                 cRef->SaveItem();
                 pSysMgr->AddEntity(dSE);
-                pSysMgr->SendJettisonPacket(mySE);
+                pSysMgr->SendJettisonPacket(dSE);
                 itr = args.ints.erase(itr);
             } break;
             /** @todo  Handle other cargo */
@@ -1003,7 +992,7 @@ PyResult ShipBound::Handle_Jettison(PyCallArgs &call) {
                         cSE->SetPosition(position);
                         ccRef->SaveItem();
                         pSysMgr->AddEntity(cSE);
-                        pSysMgr->SendJettisonPacket(mySE);
+                        pSysMgr->SendJettisonPacket(cSE);
                         // container found.  remove this item from list, then break out of here and use to contain all other non-pos items
                         args.ints.erase(itr);
                         itr = args.ints.end();
@@ -1058,7 +1047,8 @@ PyResult ShipBound::Handle_Jettison(PyCallArgs &call) {
             // set anchored to avoid deletion when empty...no, this disables tractoring
             //jcRef->SetAnchor(true);
             pSysMgr->AddEntity(cSE);
-            pSysMgr->SendJettisonPacket(mySE);
+            pSysMgr->SendJettisonPacket(cSE);
+            //this should be on ship.
             pClient->StartJetcanTimer();
         }
         // check current can for capacity limits.

@@ -8,15 +8,16 @@
 #include "character/Character.h"
 #include "effects/EffectsProcessor.h"
 #include "inventory/Inventory.h"
+#include "map/MapDB.h"
 #include "npc/Drone.h"
 #include "ship/Ship.h"
 #include "ship/modules/GenericModule.h"
 #include "station/Station.h"
+#include "system/BallPark.h"
 #include "system/BubbleManager.h"
 #include "system/SolarSystem.h"
 #include "system/SystemBubble.h"
 #include "system/SystemManager.h"
-#include <system/BallPark.h>
 
 /*
  * ShipItem
@@ -2497,11 +2498,14 @@ bool ShipSE::IsLogin() {
 }
 
 void ShipSE::Eject() {
-    // basic updates for ejecting from ship...does <Eject> stop ship?
-    // MAKE SURE...pod is set to troll with ship's current velocity.
-    //UpdateOldShip(pSE->GetShipSE());
-    //SendJettisonPacket();
-    //BallPark::Stop();
+    m_shipRef->SetPlayer(nullptr);
+    m_shipRef->SetFlag(flagShipOffline);
+    m_shipRef->Eject();
+
+    // this will test ship's base attribs after removing pilot skills
+    //UpdateOldShip(this);
+
+    BallPark::Stop(GetMoveData());
 }
 
 void ShipSE::Dock() {
@@ -2518,28 +2522,49 @@ void ShipSE::Dock() {
     AbandonDrones();
 }
 
-void ShipSE::Jump(int32 fromGateID, bool showCloak/*true*/) {
+// this is for initial jump out of current system
+void ShipSE::Jump(int32 fromID, bool setCloak/*true*/) {
+    if (m_system == nullptr) {
+        // this is an error...no SE should be in space w/o sysMgr
+        return;
+    }
     if (m_targMgr != nullptr) {
         m_targMgr->ClearModules();
         m_targMgr->ClearAllTargets(false);
         //m_targMgr->OnTarget(nullptr, TargetManager::Mode::Clear, TargetManager::Msg::Jumping);
     }
 
+    // clear modules for jumping
     m_shipRef->Jump();
 
-    // set vars to show ship stopped but dont call Stop() or Halt() here.
+    // set vars to show ship stopped but dont call Stop() here.
     MoveData* mData = GetMoveData();
     BallPark::Halt(mData);
 
-    SpaceEntity* pSE = m_system->GetEntityByID(fromGateID);
-    m_system->SendGateActivity(pSE);
-    if (!mData->IsCloaked())
-        m_system->SendJumpOut(this, pSE->GetID());
+    // add jump to mapDynamicData for showing in StarMap (F10)    -allan 06Mar14
+    MapDB::AddJump(m_system->GetID());
 
-    mData->SetCloaked(showCloak);
+    //  test for most common first; gate, wh, cyno
+    if (IsStargateID(fromID)) {
+        m_system->SendGateActivity(m_system->GetEntityByID(fromID));
+        if (!mData->IsCloaked())
+            m_system->SendJumpOut(this, fromID);
+    } else if (IsWormholeID(fromID)) {
+        SpaceEntity* whSE = m_system->GetEntityByID(fromID);
+        m_system->SendWormholeActivity(whSE);
+        if (!mData->IsCloaked())
+            m_system->SendJumpOutWormhole(whSE);
+    } else if (IsPlayerItem(fromID)) {
+        // probably cyno - any other options?
+        if (!mData->IsCloaked())
+            m_system->SendJumpOutEffect(this, "effects.JumpOut", fromID);
+    }
 
     if (m_bubble != nullptr)
         m_bubble->RemoveExclusive(this);
+
+    // update cloak
+    mData->SetCloaked(setCloak);
 
     // this is a hack, but allows me to not refactor everything for AP
     if (mData->IsAutoPilot())

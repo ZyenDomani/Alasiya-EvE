@@ -43,15 +43,15 @@ namespace Player {
     struct State {
         enum {
             Idle                = 1,
-            GateJump            = 2,
-            Dock                = 3,
-            Undock              = 4,
-            Killed              = 5,
-            Logout              = 6,
-            Board               = 7,
-            Login               = 8,
-            Uncloak             = 9,
-            DriveJump           = 10,
+            Dock                = 2,
+            Undock              = 3,
+            Killed              = 4,
+            Logout              = 5,
+            Board               = 6,
+            Login               = 7,
+            Uncloak             = 8,
+            GateJump            = 9,
+            CynoJump            = 10,
             WormholeJump        = 11,
             DockAccept          = 12
         };

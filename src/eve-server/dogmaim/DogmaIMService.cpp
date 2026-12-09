@@ -416,9 +416,9 @@ PyResult DogmaIMBound::Handle_AddTarget(PyCallArgs& call) {
     if (pClient->GetShipID() == args.arg)
         throw UserError("DeniedTargetSelf");
 
-    /** @todo pClient->IsUncloak() incomplete */
-    if (pClient->IsUncloak())
-        throw UserError("DeniedTargetAfterCloak");
+    /** @todo pClient->IsUncloak() incomplete  needs a timer  */
+    //if (pClient->IsUncloak())
+    //    throw UserError("DeniedTargetAfterCloak");
 
     // caller ship tests
     ShipSE* mySE = pClient->GetShipSE();

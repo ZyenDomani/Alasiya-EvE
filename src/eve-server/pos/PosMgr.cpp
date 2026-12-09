@@ -493,10 +493,10 @@ PyResult PosMgrBound::Handle_SetStarbasePermissions(PyCallArgs &call) {
 
     PyList* list = rep->AsList();
     //list->Dump(POS__RSP_DUMP, "    ");
-    pTSE->SetDeployFlags(list->GetItem(0)->AsInt()->value(),
-                         list->GetItem(1)->AsInt()->value(),
-                         list->GetItem(2)->AsInt()->value(),
-                         list->GetItem(3)->AsInt()->value() );
+    pTSE->SetDeployFlags(PyRep::IntegerValueU32(list->GetItem(0)),
+                         PyRep::IntegerValueU32(list->GetItem(1)),
+                         PyRep::IntegerValueU32(list->GetItem(2)),
+                         PyRep::IntegerValueU32(list->GetItem(3)));
 
 
     // decode usageFlagsList object
@@ -513,10 +513,10 @@ PyResult PosMgrBound::Handle_SetStarbasePermissions(PyCallArgs &call) {
             codelog(POS__ERROR, "usageFlagsList - itr item is not PyList: %s", (*itr)->TypeString());
             continue;
         }
-        pTSE->SetUseFlags((*itr)->AsList()->GetItem(0)->AsInt()->value(),
-                          (*itr)->AsList()->GetItem(1)->AsInt()->value(),
-                          (*itr)->AsList()->GetItem(2)->AsInt()->value(),
-                          (*itr)->AsList()->GetItem(3)->AsInt()->value());
+        pTSE->SetUseFlags(PyRep::IntegerValueU32((*itr)->AsList()->GetItem(0)),
+                          PyRep::IntegerValueU32((*itr)->AsList()->GetItem(1)),
+                          PyRep::IntegerValueU32((*itr)->AsList()->GetItem(2)),
+                          PyRep::IntegerValueU32((*itr)->AsList()->GetItem(3)));
     }
 
     return PyStatic.NewNone();
@@ -645,6 +645,7 @@ PyResult PosMgrBound::Handle_SetTowerPassword( PyCallArgs &call ) {
 
     // at this point, if ship password isnt updated, it should be kicked out of tower's ff.
     //  not sure how we're gonna do this yet.  will have to wait till system matures
+    // get vector from tower to ship, then accel ship along vector.  should we use bounce mechanics here?
 
     return PyStatic.NewNone();
 }

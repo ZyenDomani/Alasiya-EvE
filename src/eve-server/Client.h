@@ -242,7 +242,7 @@ public:
     bool                    IsDock() const                  { return (m_clientState == Player::State::Dock); }
     bool                    IsIdle() const                  { return (m_clientState == Player::State::Idle); }
     bool                    IsGateJump() const              { return (m_clientState == Player::State::GateJump); }
-    bool                    IsDriveJump() const             { return (m_clientState == Player::State::DriveJump); }
+    bool                    IsDriveJump() const             { return (m_clientState == Player::State::CynoJump); }
     bool                    IsWormholeJump() const          { return (m_clientState == Player::State::WormholeJump); }
     bool                    IsJump() const                  { return (IsDriveJump() or IsGateJump() or IsWormholeJump()); }
     bool                    IsBoard() const                 { return (m_clientState == Player::State::Board); }
@@ -338,7 +338,7 @@ private:
     void                    UpdateNewShip();                // calls destiny update methods (must be in system first)
     void                    CheckShipRef(ShipItemRef newShipRef); // can throw
     void                    ExecuteJump();
-    void                    ExecuteDriveJump();
+    void                    ExecuteCynoJump();
     void                    ExecuteWormholeJump();
     void                    DestroyShipSE();
     void                    _SendQueuedUpdates();

@@ -58,7 +58,8 @@
  * 950m    fleetIDs
  * 960m    wingIDs
  * 970m    squadIDs
- *  1b    temp DSEs (missiles only at this time)  ** 9000000000001190696 on live
+ * 1b     temp DSEs (missiles only at this time)  ** 9000000000001190696 on live
+ * 1b1    wormhole SEs
  * 1b2    dungeon SEs
  * 2b1    min chat channel
  * 2b1    max int32
@@ -159,6 +160,7 @@
 #define minSquad                970000000
 #define maxSquad                979000000
 #define minMissile              1000000000
+#define minWormhole             1100000000
 #define minDungeon              1200000000
 #define minChatChannel          2100000000
 #define staticGMChannel         2147483646      // 4m7 should be enough channels
@@ -297,6 +299,9 @@ or ((itemID >= minCharacter) and (itemID <= maxCharacter)))
 
 #define IsStargateID(itemID) \
 ((itemID >= minStargate) && (itemID < minStation))
+
+#define IsWormholeID(itemID) \
+((itemID >= minWormhole) && (itemID < minDungeon))
 
 #define IsStationID(itemID) \
 ((itemID >= minStation) && (itemID < minTradeCont))
