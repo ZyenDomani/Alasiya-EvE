@@ -1,4 +1,5 @@
 // Copyright © 2014 CCP ehf.
+// Updated for Alasiya-EvE by Allan
 
 #pragma once
 #ifndef Vector3d_H
@@ -22,16 +23,12 @@ public:
 	// Casting
 	operator double* () { return (double *)&x; };
 	operator const double* () const { return (const double *)&x; };
-	//const Vector3 AsVector3() const { return Vector3( (float)x, (float)y, (float)z); };
 
 	// Vector3d Assignment operators
 	Vector3d& operator += ( const Vector3d& v ) { x+=v.x; y+=v.y; z+=v.z; return *this; };
 	Vector3d& operator -= ( const Vector3d& v ) { x-=v.x; y-=v.y; z-=v.z; return *this; };
 	Vector3d& operator *= ( double c ) { x*=c; y*=c; z*=c; return *this; };
 	Vector3d& operator /= ( double c ) { c = 1.0/c; x*=c; y*=c; z*=c; return *this; };
-	// Vector3 Assignment operators
-	//Vector3d& operator += ( const Vector3& v ) { x+=v.x; y+=v.y; z+=v.z; return *this; };
-	//Vector3d& operator -= ( const Vector3& v ) { x-=v.x; y-=v.y; z-=v.z; return *this; };
 
 	// Unary operators
 	Vector3d operator + () const { return *this; };
@@ -41,10 +38,6 @@ public:
 	const Vector3d operator + ( const Vector3d& v ) const { return Vector3d( x+v.x, y+v.y, z+v.z );};
 	const Vector3d operator - ( const Vector3d& v ) const { return Vector3d( x-v.x, y-v.y, z-v.z );};
 
-	// Vector3 binary operators
-	//const Vector3d operator + ( const Vector3& v ) const { return Vector3d( x+v.x, y+v.y, z+v.z );};
-	//const Vector3d operator - ( const Vector3& v ) const { return Vector3d( x-v.x, y-v.y, z-v.z );};
-
 	const Vector3d operator * ( double c ) const { return Vector3d( x*c, y*c, z*c ); };
 	const Vector3d operator / ( double c ) const { c = 1.0/c; return Vector3d( x*c, y*c, z*c ); };
 
@@ -53,8 +46,6 @@ public:
 
 	// This allows the order of operations to be the other way around without these classes knowing about Vector3d
 	friend const Vector3d operator * ( double c, const struct Vector3d& v) { return v*c; };
-	//friend const Vector3d operator + ( const Vector3& v, const Vector3d& vd ) { return Vector3d( v.x + vd.x, v.y + vd.y, v.z + vd.z ); };
-	//friend const Vector3d operator - ( const Vector3& v, const Vector3d& vd ) { return Vector3d( v.x - vd.x, v.y - vd.y, v.z - vd.z ); };
 
 	bool operator == ( const Vector3d& v ) const { return x==v.x && y==v.y && z==v.z; };
 	bool operator != ( const Vector3d& v ) const { return x!=v.x || y!=v.y || z!=v.z; };
@@ -62,12 +53,11 @@ public:
 	double Length() const { return std::sqrt(x*x+y*y+z*z);};
 	double LengthSq() const { return x*x+y*y+z*z;};
 
-        double dotProduct(const Vector3d& oth) {
-            return (x*oth.x+y*oth.y+z*oth.z);
-        }
+    double dotProduct(const Vector3d& oth) {
+        return (x*oth.x+y*oth.y+z*oth.z);
+    }
 
-	Vector3d& Normalize()
-	{
+	Vector3d& Normalize() {
 		double norm = Length();
 		if (norm==0.0)
                     return *this;
@@ -78,8 +68,7 @@ public:
 		return *this;
 	};
 
-	Vector3d& Cross(const Vector3d& v)
-	{
+	Vector3d& Cross(const Vector3d& v) {
 		double xt,yt,zt;
 		xt = y * v.z - z * v.y;
 		yt = z * v.x - x * v.z;
@@ -91,47 +80,45 @@ public:
 		return *this;
 	};
 
-        // Public functions for manipulating 3D coordinates in space:
-        // Take existing (x,y,z) point and use that as the center of a sphere of 'radius' and
-        // modify it to be a new (x,y,z) point randomly placed on that sphere about the original
-        // center coordinate: (x,y,z)
-        void MakeRandomPointOnSphere(double radius)
-        {
-            double theta = MakeRandomFloat( 0.0, EvE::Trig::Pi2);
-            double phi = MakeRandomFloat( 0.0, EvE::Trig::Pi2);
-            x += radius * sin(theta) * cos(phi);
-            z += radius * sin(theta) * sin(phi);
-            y += radius * cos(theta);
-        }
+    // Public functions for manipulating 3D coordinates in space:
+    // Take existing (x,y,z) point and use that as the center of a sphere of 'radius' and
+    // modify it to be a new (x,y,z) point randomly placed on that sphere about the original
+    // center coordinate: (x,y,z)
+    void MakeRandomPointOnSphere(double radius) {
+        double theta = MakeRandomDouble(0.0, EvE::Trig::Pi);
+        double phi = MakeRandomDouble(0.0, EvE::Trig::Pi2);
+        x += radius * sin(theta) * cos(phi);
+        z += radius * sin(theta) * sin(phi);
+        y += radius * cos(theta);
+    }
 
-        // Take existing (x,y,z) point and use that as the center of two spheres of 'radiusInner', the
-        // smaller radius sphere, and 'radiusOuter', the larger radius sphere, and modify
-        // the original coordinate to be a new (x,y,z) point randomly placed somewhere inside the volume
-        // enclosed between the smaller sphere and the large sphere
-        void MakeRandomPointOnSphereLayer(double radiusInner, double radiusOuter)
-        {
-            double theta = MakeRandomFloat( 0.0, EvE::Trig::Pi2);
-            double phi = MakeRandomFloat( 0.0, EvE::Trig::Pi2);
-            double intermediateRadius = MakeRandomFloat( radiusInner, radiusOuter );
-            x += intermediateRadius * sin(theta) * cos(phi);
-            z += intermediateRadius * sin(theta) * sin(phi);
-            y += intermediateRadius * cos(theta);
-        }
+    // Take existing (x,y,z) point and use that as the center of two spheres of 'radiusInner', the
+    // smaller radius sphere, and 'radiusOuter', the larger radius sphere, and modify
+    // the original coordinate to be a new (x,y,z) point randomly placed somewhere inside the volume
+    // enclosed between the smaller sphere and the large sphere
+    void MakeRandomPointOnSphereLayer(double radiusInner, double radiusOuter) {
+        double theta = MakeRandomDouble(0.0, EvE::Trig::Pi);
+        double phi = MakeRandomDouble(0.0, EvE::Trig::Pi2);
+        double intermediateRadius = MakeRandomDouble(radiusInner, radiusOuter);
+        x += intermediateRadius * sin(theta) * cos(phi);
+        z += intermediateRadius * sin(theta) * sin(phi);
+        y += intermediateRadius * cos(theta);
+    }
 
-        bool isZero() const {
-            return ((x == 0.0) and (y == 0.0) and (z == 0.0));
-        }
-        bool notZero() const {
-            return ((x != 0.0) and (y != 0.0) and (z != 0.0));
-        }
-        bool isNaN() const {
-            return (std::isnan(x) or std::isnan(y) or std::isnan(z));
-        }
-        bool isInf() const {
-            return (std::isinf(x) or std::isinf(y) or std::isinf(z));
-        }
+    inline bool isZero() const {
+        return ((x == 0.0) and (y == 0.0) and (z == 0.0));
+    }
+    inline bool notZero() const {
+        return ((x != 0.0) or (y != 0.0) or (z != 0.0));
+    }
+    inline bool isNaN() const {
+        return (std::isnan(x) or std::isnan(y) or std::isnan(z));
+    }
+    inline bool isInf() const {
+        return (std::isinf(x) or std::isinf(y) or std::isinf(z));
+    }
 
-        double x,y,z;
+    double x,y,z;
 };
 
 #endif

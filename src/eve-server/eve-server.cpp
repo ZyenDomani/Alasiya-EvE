@@ -178,7 +178,7 @@
 #include "system/KeeperService.h"
 #include "system/ScenarioService.h"
 #include "system/sov/SovereigntyMgrService.h"
-#include "system/WormholeSvc.h"
+#include "system/Wormhole.h"
 // cosmic managers
 #include "system/cosmicMgrs/AnomalyMgr.h"
 #include "system/cosmicMgrs/CivilianMgr.h"

@@ -64,10 +64,9 @@ class InventoryItem
 : public RefObject
 {
 public:
+    // default c'tor
+    InventoryItem() =delete;
     InventoryItem(uint32 _itemID, const ItemType &_type, const ItemData &_data);
-
-    /* begin rewrite and update */
-    /** @todo  derive and execute tests to determine if these are needed... */
     // copy c'tor
     InventoryItem(const InventoryItem& oth) =delete;
     // move c'tor
@@ -90,6 +89,21 @@ public:
 
     /* generic access functions handled here */
     Inventory*              GetMyInventory()            { return pInventory; }
+
+    /* Primary public packet builders  */
+    PyRep*                  GetItem() const             { return GetItemRow(); }
+
+    void                    GetItemRow( PyPackedRow* into ) const;
+    void                    GetItemStatusRow( PyPackedRow* into ) const;
+    void                    GetChargeStatusRow( uint32 shipID, PyPackedRow* into ) const;
+
+    bool                    Populate(Rsp_CommonGetInfo_Entry &into);
+
+    PyList*                 GetItemInfo() const;
+    PyObject*               ItemGetInfo();
+    PyPackedRow*            GetItemRow() const;
+    PyPackedRow*            GetItemStatusRow() const;
+    PyPackedRow*            GetChargeStatusRow(uint32 shipID) const;
 
     /* common functions for all entities handled here */
     /* public data queries  */
@@ -188,6 +202,46 @@ public:
      */
     void                    ToVirtual(uint32 locationID);
 
+/* new effects processing system */
+    /*  this checks this item's required skills against callers' current skills.
+     *  returns true if all pass */
+    bool SkillCheck(InventoryItemRef refItem);
+
+    // this clears m_modifiers
+    void ClearModifiers();
+    void AddModifier(fxData &data);
+    void RemoveModifier(fxData &data);
+    // this deletes all attributes, reloads default attribs from itemType and
+    void ResetAttributes();   //  when called at the wrong time, this will really fuck up ship attributes.  ;)
+
+    //  if itemType requires skill(skillID) return true else return false
+    bool HasReqSkill(const uint16 skillID)              { return m_type.HasReqSkill(skillID); }
+
+    // gotta make this public for now...
+    std::multimap<int8, fxData> m_modifiers;     // k,v of math, data<math, src, targLoc, targAttr, srcAttr, grpID, typeID>, ordered by key (mathMethod)
+
+
+/*  new attribute system */
+    AttributeMgr*           GetAttributeMgr()           { return pAttributeMgr; }
+
+    void SetAttribute(uint16 attrID, int num, bool notify=true);
+    void SetAttribute(uint16 attrID, uint32 num, bool notify=true);
+    void SetAttribute(uint16 attrID, int64 num, bool notify=true);
+    void SetAttribute(uint16 attrID, float num, bool notify=true);
+    void SetAttribute(uint16 attrID, double num, bool notify=true);
+    void SetAttribute(uint16 attrID, EvilNumber num, bool notify=true);
+    void MultiplyAttribute(uint16 attrID, EvilNumber num, bool notify=false);
+    bool HasAttribute(const uint16 attrID) const                       { return pAttributeMgr->HasAttribute(attrID); }
+    bool HasAttribute(const uint16 attrID, EvilNumber &value) const    { return pAttributeMgr->HasAttribute(attrID, value); }
+    bool SaveAttributes()                                              { return pAttributeMgr->SaveAttributes(); }
+    void ResetAttribute(uint16 attrID, bool notify=false)              { pAttributeMgr->ResetAttribute(attrID, notify); }
+    void DeleteAttribute(uint16 attrID)                                { pAttributeMgr->DeleteAttribute(attrID); }
+
+    // returns 0 if not exist
+    EvilNumber GetAttribute(const uint16 attrID) const                 { return pAttributeMgr->GetAttribute(attrID); }
+    // returns 0 if not exist
+    EvilNumber GetDefaultAttribute(const uint16 attrID) const          { return m_type.GetAttribute(attrID); }
+
     /*********************************************************************************************
      *
      * TEMPLATED LOADING INVOKATION EXPLANATION:        (written by allan)
@@ -267,80 +321,15 @@ protected:
     template<class _Ty>
     static RefPtr<_Ty> _LoadItem( uint32 itemID, const ItemType &type, const ItemData &data);
 
-
-public:
-    /* Primary public packet builders  */
-    PyRep*                  GetItem() const             { return GetItemRow(); }
-
-    void                    GetItemRow( PyPackedRow* into ) const;
-    void                    GetItemStatusRow( PyPackedRow* into ) const;
-    void                    GetChargeStatusRow( uint32 shipID, PyPackedRow* into ) const;
-
-    bool                    Populate(Rsp_CommonGetInfo_Entry &into);
-
-    PyList*                 GetItemInfo() const;
-    PyObject*               ItemGetInfo();
-    PyPackedRow*            GetItemRow() const;
-    PyPackedRow*            GetItemStatusRow() const;
-    PyPackedRow*            GetChargeStatusRow(uint32 shipID) const;
-
-protected:
+    AttributeMgr* pAttributeMgr;
     Inventory* pInventory;
     uint32 m_itemID;
 
 private:
     ItemData m_data;
     ItemType m_type;
+
     bool m_delete;
-
-/* new effects processing system */
-public:
-    /*  this checks this item's required skills against callers' current skills.
-     *  returns true if all pass */
-    bool SkillCheck(InventoryItemRef refItem);
-
-    // this clears m_modifiers
-    void ClearModifiers();
-    void AddModifier(fxData &data);
-    void RemoveModifier(fxData &data);
-    // this deletes all attributes, reloads default attribs from itemType and
-    void ResetAttributes();   //  when called at the wrong time, this will really fuck up ship attributes.  ;)
-
-    //  if itemType requires skill(skillID) return true else return false
-    bool HasReqSkill(const uint16 skillID)              { return m_type.HasReqSkill(skillID); }
-
-    // gotta make this public for now...
-    std::multimap<int8, fxData> m_modifiers;     // k,v of math, data<math, src, targLoc, targAttr, srcAttr, grpID, typeID>, ordered by key (mathMethod)
-
-
-/*  new attribute system */
-    AttributeMgr*           GetAttributeMgr()           { return pAttributeMgr; }
-    int64                   GetTimeStamp()              { return m_timestamp; }
-
-    void SetAttribute(uint16 attrID, int num, bool notify=true);
-    void SetAttribute(uint16 attrID, uint32 num, bool notify=true);
-    void SetAttribute(uint16 attrID, int64 num, bool notify=true);
-    void SetAttribute(uint16 attrID, float num, bool notify=true);
-    void SetAttribute(uint16 attrID, double num, bool notify=true);
-    void SetAttribute(uint16 attrID, EvilNumber num, bool notify=true);
-    void MultiplyAttribute(uint16 attrID, EvilNumber num, bool notify=false);
-    bool HasAttribute(const uint16 attrID) const                       { return pAttributeMgr->HasAttribute(attrID); }
-    bool HasAttribute(const uint16 attrID, EvilNumber &value) const    { return pAttributeMgr->HasAttribute(attrID, value); }
-    bool SaveAttributes()                                              { return pAttributeMgr->SaveAttributes(); }
-    void ResetAttribute(uint16 attrID, bool notify=false)              { pAttributeMgr->ResetAttribute(attrID, notify); }
-    void DeleteAttribute(uint16 attrID)                                { pAttributeMgr->DeleteAttribute(attrID); }
-
-    // returns 0 if not exist
-    EvilNumber GetAttribute(const uint16 attrID) const                 { return pAttributeMgr->GetAttribute(attrID); }
-    // returns 0 if not exist
-    EvilNumber GetDefaultAttribute(const uint16 attrID) const          { return m_type.GetAttribute(attrID); }
-
-protected:
-    AttributeMgr* pAttributeMgr;
-
-private:
-    // fx timestamp
-    int64   m_timestamp;        // not implemented yet
 };
 
 #endif

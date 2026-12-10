@@ -2541,9 +2541,6 @@ void ShipSE::Jump(int32 fromID, bool setCloak/*true*/) {
     MoveData* mData = GetMoveData();
     BallPark::Halt(mData);
 
-    // add jump to mapDynamicData for showing in StarMap (F10)    -allan 06Mar14
-    MapDB::AddJump(m_system->GetID());
-
     //  test for most common first; gate, wh, cyno
     if (IsStargateID(fromID)) {
         m_system->SendGateActivity(m_system->GetEntityByID(fromID));

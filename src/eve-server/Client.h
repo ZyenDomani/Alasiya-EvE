@@ -225,8 +225,8 @@ public:
     void                    WormholeJump(InventoryItemRef wormhole);
     void                    WarpIn();
     void                    WarpOut();
-    void                    JumpInEffect();
-    void                    JumpOutEffect(uint32 locationID);
+    void                    JumpInEffect()      { sLog.Error("JumpInEffect", "fixme"); }
+    void                    JumpOutEffect(uint32 locationID)    { sLog.Error("JumpOutEffect", "fixme"); }
     // destiny, ballpark & state timers
     void                    SetDestiny(const Vector3d& pt, bool update = false);
     void                    SetBallPark();

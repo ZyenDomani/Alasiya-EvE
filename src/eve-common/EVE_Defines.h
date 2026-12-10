@@ -7,10 +7,10 @@
 
 /*
  *******************************
- *********   ITEM CLASSES BASED ON UniqueIdetifier (UID)
+ *********   ITEM CLASSES BASED ON GlobalUniqueIdetifier (GUID)
  *  <0    private chat channels
  *   1    static chat channels
- *  1k    temp Planet Structures (PinIDs - sent from client)
+ *  1k    temp Planet Structures (sequential PinIDs - sent from client)
  * 100k    bookmark folders  ** not implemented yet
  * 350k    market groups
  * 500k    Factions
@@ -62,7 +62,7 @@
  * 1b1    wormhole SEs
  * 1b2    dungeon SEs
  * 2b1    min chat channel
- * 2b1    max int32
+ * 2b1474 max int32
  * 9e0    fake items
  * 9e18   NPC Modules
  */
@@ -163,7 +163,7 @@
 #define minWormhole             1100000000
 #define minDungeon              1200000000
 #define minChatChannel          2100000000
-#define staticGMChannel         2147483646      // 4m7 should be enough channels
+#define staticGMChannel         2147483646      // 47m should be enough channels
 #define maxEveItem              2147483647      // max int32
 
 #define maxHangarCapy           9000000000000000
@@ -175,22 +175,26 @@
 
 //  static defines to ease code checks
 #define STATION_OFFICE_OFFSET     6000000
-#define TEMP_ENTITY_ID          110000000
+#define TEMP_ID                 110000000
 #define PLANET_PIN_ID           130000000
 #define ASTEROID_ID             450000000
 #define DRONE_ID                500000000
+#define PLAYER_BM_ID            600000000
+#define AGENT_BM_ID             635000000
+#define BLUEPRINT_ID            650000000
 #define NPC_ID                  750000000
 #define FLEET_ID                950000000
 #define WING_ID                 960000000
 #define SQUAD_ID                970000000
 #define MISSILE_ID             1000000000
+#define WORMHOLE_ID            1100000000
 #define DUNGEON_ID             1200000000
 
 #define MAX_SHORT_ID           2147483647
 #define MAX_LONG_ID   9223372036854775807     // max int64.
 
 
-// defines based on UID
+// defines based on GUID
 #define IsTempPinID(pinID) \
  (pinID <= 1000)
 

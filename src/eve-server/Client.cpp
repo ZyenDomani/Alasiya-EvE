@@ -784,10 +784,13 @@ void Client::SetBallPark() {
     // check for states that require more data
     switch (m_clientState) {
         case Player::State::Undock: {
+            _log(CLIENT__TEXT, "SetBallPark: movepoint: %0.1f, %0.1f, %0.1f.  m_moveSystemID: %u", \
+                    m_movePoint.x, m_movePoint.y, m_movePoint.z, m_moveSystemID);
             SetInvulTimer(Player::Timer::UndockInvul);
             mData->SetSkipTic(false);
             mData->SetBallMode(Ball::Mode::GOTO);
             mData->SetHeading(m_movePoint);
+            mData->SetTargetPoint(m_movePoint * 1e8);
             Vector3d velocity = m_movePoint;
                 velocity.x *=  mData->GetMaxSpeed();
                 velocity.y *=  mData->GetMaxSpeed();
@@ -796,9 +799,9 @@ void Client::SetBallPark() {
             mData->SetDesiredVelocity(velocity);
             mData->SetASF(1.0f);
             m_system->AddEntity(pShipSE);
+            BallPark::GotoDirection(mData);
             // this sets docking and undocking to false
             m_ship->SetDocked();
-            BallPark::GotoDirection(mData);
         } break;
         case Player::State::GateJump: {
             SetInvulTimer(Player::Timer::JumpInvul);
@@ -1333,7 +1336,6 @@ bool Client::IsJetcanAvalible() {
     return true;
 }
 
-// this main packet builder should be in system and ask each pilot for individual data.
 PyRep *Client::GetAggressors() const {
     PyDict* dict(nullptr);
     /*
@@ -1346,7 +1348,7 @@ PyRep *Client::GetAggressors() const {
      *                    aggressionTime = 15
      */
     /*  items are set here as
-     *  [PyInt 90971469]                        <- entity (bully)
+     *  [PyInt 90971469]                        <- entity (bully - this player...or is it shipid?)
      *  [PyDict 1 kvp]                          <- dictionary (k/v of target/timestamp)
      *     [PyInt 1000127]                      <- entity (target)
      *     [PyIntegerVar 129550906897224125]    <- beginning timestamp (lastAggression)
@@ -1361,6 +1363,7 @@ void Client::StargateJump(int32 fromGateID, int32 toGateID) {
         /** @todo  send error to client here */
         return;
     }
+    sLog.Warning("StargateJump", "fromgate: %i, togate: %i", fromGateID, toGateID);
 
     StaticData toGateData = StaticData();
     if (!sDataMgr.GetStaticInfo(toGateID, toGateData)) {
@@ -1374,14 +1377,17 @@ void Client::StargateJump(int32 fromGateID, int32 toGateID) {
     pShipSE->Jump(fromGateID, true);
 
     char ci[25];
-    snprintf(ci, sizeof(ci), "Jumping:%u", m_toGateID);
+    snprintf(ci, sizeof(ci), "Jumping:%u", toGateID);
     m_ship->SetCustomInfo(ci);
 
     // set dest data
     m_toGateID = toGateID;
     m_movePoint = toGateData.position;
     m_moveSystemID = toGateData.systemID;
-    m_movePoint.MakeRandomPointOnSphereLayer(toGateData.radius + 5500, toGateData.radius + 9500);
+    m_movePoint.MakeRandomPointOnSphereLayer(toGateData.radius + 4500, toGateData.radius + 9500);
+
+    _log(CLIENT__TEXT, "StargateJump: movepoint: %0.1f, %0.1f, %0.1f.  m_moveSystemID: %u", \
+            m_movePoint.x, m_movePoint.y, m_movePoint.z, m_moveSystemID);
 
     SetStateTimer(Player::State::GateJump, Player::Timer::Jumping);
 }
@@ -1401,7 +1407,7 @@ void Client::CynoJump(InventoryItemRef beaconRef) {
     m_movePoint = beaconRef->position();
     m_moveSystemID = beaconRef->locationID();
     uint16 distance = beaconRef->radius() + pShipSE->GetRadius();
-    m_movePoint.MakeRandomPointOnSphereLayer(distance + 500, distance + 2500);
+    m_movePoint.MakeRandomPointOnSphereLayer(distance + 1500, distance + 2500);
 
     SetStateTimer(Player::State::CynoJump, Player::Timer::Jumping);
 }
@@ -1423,10 +1429,13 @@ void Client::WormholeJump(InventoryItemRef origWhRef) {
 
     pShipSE->Jump(origWhRef->itemID(), true);
 
+    // increment the wh jump counter
+    //wormholeSE->AddJump();
+
     m_movePoint = destWhRef->position();
     m_moveSystemID = origWhRef->GetAttribute(AttrWormholeTargetSystem1).get_uint32();
     uint16 distance = destWhRef->radius() + pShipSE->GetRadius();
-    m_movePoint.MakeRandomPointOnSphereLayer(distance - 1500, distance + 3500);
+    m_movePoint.MakeRandomPointOnSphereLayer(distance + 1500, distance + 5500);
 
     SetStateTimer(Player::State::WormholeJump, Player::Timer::Jumping);
 }
@@ -1439,8 +1448,6 @@ void Client::ExecuteJump() {
         return;
     }
 
-    // add jump to mapDynamicData for showing in StarMap(F10)    -allan 06Mar14
-    MapDB::AddJump(m_moveSystemID);
     // used for showing Visited Systems in StarMap(F10)  -allan 30Jan14
     m_char->VisitSystem(m_moveSystemID);
 
@@ -1448,6 +1455,9 @@ void Client::ExecuteJump() {
     SendNotification("OnScannerInfoRemoved", "charid", PyStatic.mtTuple(), true);  // this is sequenced
 
     MoveToLocation(m_moveSystemID, m_movePoint);
+
+    _log(CLIENT__TEXT, "ExecuteJump: movepoint: %0.1f, %0.1f, %0.1f.  m_moveSystemID: %u", \
+    m_movePoint.x, m_movePoint.y, m_movePoint.z, m_moveSystemID);
 
     m_movePoint = NULL_ORIGIN;
     m_moveSystemID = 0;
@@ -1461,7 +1471,6 @@ void Client::ExecuteCynoJump() {
         return;
     }
 
-    MapDB::AddJump(m_moveSystemID);
     m_char->VisitSystem(m_moveSystemID);
 
     //OnScannerInfoRemoved  - no args.  flushes current scan data in client
@@ -1481,7 +1490,6 @@ void Client::ExecuteWormholeJump() {
         return;
     }
 
-    MapDB::AddJump(m_moveSystemID);
     m_char->VisitSystem(m_moveSystemID);
 
     //OnScannerInfoRemoved  - no args.  flushes current scan data in client
@@ -1564,23 +1572,19 @@ void Client::SetStateTimer(int8 state, uint32 time/*Player::Timer::Default*/) {
     m_stateTimer.Start(time);
 }
 
-// remove these next two
-void Client::JumpInEffect() {}
-void Client::JumpOutEffect(uint32 locationID) {}
-
 std::string Client::GetStateName(int8 state)
 {
     switch (state) {
         case Player::State::Idle:               return "Idle";
-        case Player::State::GateJump:           return "Jump";
-        case Player::State::CynoJump:          return "CynoJump";
-        case Player::State::WormholeJump:       return "WormholeJump";
         case Player::State::Dock:               return "Dock";
         case Player::State::Undock:             return "Undock";
         case Player::State::Killed:             return "Killed";
         case Player::State::Logout:             return "Logout";
         case Player::State::Board:              return "Board";
         case Player::State::Login:              return "Login";
+        case Player::State::GateJump:           return "GateJump";
+        case Player::State::CynoJump:           return "CynoJump";
+        case Player::State::WormholeJump:       return "WormholeJump";
     }
     return "Undefined";
 }

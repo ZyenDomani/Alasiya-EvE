@@ -32,6 +32,7 @@
 #include "system/Asteroid.h"
 #include "system/Container.h"
 #include "system/SystemManager.h"
+#include "system/Wormhole.h"
 
 EntityFactory::EntityFactory() {
     // set the entire array to 'Unknown' state

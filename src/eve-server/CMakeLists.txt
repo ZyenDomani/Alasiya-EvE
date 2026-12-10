@@ -578,7 +578,7 @@ SET( system_INCLUDE
      "${TARGET_INCLUDE_DIR}/system/SystemManager.h"
      "${TARGET_INCLUDE_DIR}/system/TargetManager.h"
      "${TARGET_INCLUDE_DIR}/system/WorldSpaceServer.h"
-     "${TARGET_INCLUDE_DIR}/system/WormholeSvc.h" )
+     "${TARGET_INCLUDE_DIR}/system/Wormhole.h" )
 SET( system_SOURCE
      "${TARGET_SOURCE_DIR}/system/Asteroid.cpp"
      "${TARGET_SOURCE_DIR}/system/BallPark.cpp"
@@ -605,7 +605,7 @@ SET( system_SOURCE
      "${TARGET_SOURCE_DIR}/system/SystemManager.cpp"
      "${TARGET_SOURCE_DIR}/system/TargetManager.cpp"
      "${TARGET_SOURCE_DIR}/system/WorldSpaceServer.cpp"
-     "${TARGET_SOURCE_DIR}/system/WormholeSvc.cpp")
+     "${TARGET_SOURCE_DIR}/system/Wormhole.cpp")
 
 SET( system_managers_INCLUDE
      "${TARGET_INCLUDE_DIR}/system/cosmicMgrs/AnomalyMgr.h"

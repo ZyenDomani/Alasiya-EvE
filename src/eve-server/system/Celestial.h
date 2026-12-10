@@ -23,8 +23,7 @@
     Author:        Bloody.Rabbit
 */
 
-#ifndef __CELESTIAL__H__INCL__
-#define __CELESTIAL__H__INCL__
+#pragma once
 
 #include "EVEServerConfig.h"
 #include "StaticDataMgr.h"
@@ -123,68 +122,3 @@ public:
 
     virtual PyDict*             MakeSlimItem();
 };
-
-class WormholeSE : public CelestialSE {
-public:
-    WormholeSE(CelestialObjectRef self, PyServiceMgr& services, SystemManager* system);
-    virtual ~WormholeSE()                               { /* Do nothing here */ }
-
-    /* class type pointer querys. */
-    virtual const char*         GetSEType()             { return "Wormhole SE"; }
-    virtual WormholeSE*          GetWormholeSE()        { return this; }
-    /* class type tests. */
-    /* Base */
-    virtual bool                IsWormholeSE()          { return true; }
-
-    /* SpaceEntity interface */
-    virtual void                EncodeStateData(Buffer& into);
-
-    virtual PyDict*             MakeSlimItem();
-
-private:
-    int8    m_wormholeAge;
-    float   m_wormholeSize;
-    int64   m_expiryDate;
-    uint16  m_count;
-    uint16  m_dunSpawnID;
-    uint16  m_nebulaType;
-};
-
-namespace WormHole {
-    namespace Class {
-        enum {
-            Unknown1    = 0,
-            Unknown2    = 1,
-            Unknown3    = 2,
-            Unknown4    = 3,
-            Dangerous1  = 4,
-            Dangerous2  = 5,
-            Deadly      = 6,
-            HiSec       = 7,
-            LoSec       = 8,
-            NullSec     = 9
-        };
-    }
-
-    namespace Age {
-        enum {
-            New = 0,
-            Adolescent = 1,
-            Decaying = 2,
-            Closing = 3
-        };
-    }
-
-    namespace Size {
-        // these are fuzzy logic (x/10)
-        enum {
-            Full = 10,
-            Reduced = 5,
-            Disrupted = 1
-        };
-    }
-}
-
-#endif /* !__CELESTIAL__H__INCL__ */
-
-

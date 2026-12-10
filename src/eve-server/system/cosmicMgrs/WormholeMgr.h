@@ -10,10 +10,7 @@
   * Date:          13 November 2021
   */
 
-
-#ifndef EVEMU_SYSTEM_WORMHOLEMGR_H_
-#define EVEMU_SYSTEM_WORMHOLEMGR_H_
-
+#pragma once
 
 #include "ServiceDB.h"
 #include "utils/Singleton.h"
@@ -26,6 +23,8 @@
 
 class PyServiceMgr;
 class SystemManager;
+class WormholeSE;
+class ItemType;
 
 class WormholeMgr
 : public Singleton<WormholeMgr>
@@ -43,27 +42,27 @@ public:
     void CreateExit(SystemManager* pFromSys, uint32 exitSystemID, uint32 sourceItemID);
 
 private:
-    ManagerDB* m_mdb;
-    ServiceDB* m_sdb;
-
-    Timer m_updateTimer;
-
-    bool m_initalized;
-
     // Generic functions used when managing wormholes
     const ItemType* GetRandomWormholeType(uint32 systemID);
     uint32 GetRandomDestination(const ItemType* typeID);
 
-    // as system matures, this will definitely need to be updated
-    std::vector<uint32>         m_wormholes;   //exitID
+
+    ManagerDB* m_mdb;
+    ServiceDB* m_sdb;
+
+    // new ideas
+    std::unordered_map<uint32, std::vector<WormholeSE*>> m_whBySysID; //keyed by solarSystemID
+    std::unordered_map<uint32, WormholeSE*>              m_whByID; //keyed by wormholeID
+
+    Timer m_updateTimer;
+
+    bool m_initalized;
 };
 
 
 //Singleton
 #define sWHMgr \
     ( WormholeMgr::get() )
-
-#endif  // EVEMU_SYSTEM_WORMHOLEMGR_H_
 
 
 

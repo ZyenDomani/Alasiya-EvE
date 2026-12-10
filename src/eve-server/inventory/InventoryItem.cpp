@@ -51,17 +51,15 @@ InventoryItem::InventoryItem(uint32 _itemID, const ItemType& _type, const ItemDa
 : RefObject(0),
 pAttributeMgr(new AttributeMgr(*this)),
 pInventory(nullptr),      // this is created/destroyed in derived classes as needed.
+m_itemID(_itemID),
 m_data(_data),
 m_type(_type),
-m_itemID(_itemID),
-m_timestamp(0),  // placeholder for fx timestamp, once implemented
 m_delete(false)
 {
     // assert for data consistency
     assert(_data.typeID == _type.id());
-    m_modifiers.clear();
 
-    _log(ITEM__TRACE, "II::C'tor - Created Generic Item %p for item %s (%u).", this, m_data.name.c_str(), m_itemID);
+    //_log(ITEM__TRACE, "II::C'tor - Created Generic Item %p for item %s (%u).", this, m_data.name.c_str(), m_itemID);
 }
 
 InventoryItem::~InventoryItem() noexcept
@@ -109,10 +107,11 @@ uint32 InventoryItem::CreateItemID(ItemData &data) {
     return ItemDB::NewItem(data);
 }
 
-/* This Spawn function is meant for in-memory only items created from the following categories...
+/* This Spawn function is meant for temp items created from the following categories...
+ *  EVEDB::invGroups::Wormhole
  *  EVEDB::invCategories::Entity (for npcs)
- *  EVEDB::invCategories::Charge (for launched missiles only)
- *  EVEDB::invCategories::Container (for Position Tracking only)
+ *  EVEDB::invCategories::Charge (for launched missiles)
+ *  EVEDB::invCategories::Container (for Position Tracking)
  *  all dungeon/anomaly items
  *
  * these items meant to never be saved to database
@@ -122,7 +121,7 @@ uint32 InventoryItem::CreateItemID(ItemData &data) {
 uint32 InventoryItem::CreateTempItemID(ItemData &data) {
     // obtain type of new item
     // this also checks that the type is valid
-    const ItemType *iType = sItemFactory.GetType(data.typeID);
+    const ItemType* iType = sItemFactory.GetType(data.typeID);
     if (iType == nullptr) {
         codelog(ITEM__ERROR, "II::CreateTempItemID() - Invalid ItemType returned for typeID %u", data.typeID);
         return 0;
@@ -133,12 +132,13 @@ uint32 InventoryItem::CreateTempItemID(ItemData &data) {
         data.name = iType->name();
 
     // Get a new Entity ID from ItemFactory's ID Authority:
-    // may need more testing to verify that ONLY NPC's and jetcan markers use this method
-    if (iType->categoryID() == EVEDB::invCategories::Entity)
-        return sItemFactory.GetNextNPCID();
-
-    if (data.flag == EVEItemFlags::flagMissile)
+    if (data.flag == EVEItemFlags::flagMissile) {
         return sItemFactory.GetNextMissileID();
+    } else if (iType->categoryID() == EVEDB::invCategories::Entity) {
+        return sItemFactory.GetNextNPCID();
+    } else if (iType->groupID() == EVEDB::invGroups::Wormhole) {
+        return sItemFactory.GetNextWormholeID();
+    }
 
     return sItemFactory.GetNextTempID();
 }
@@ -196,18 +196,18 @@ RefPtr<_Ty> InventoryItem::_LoadItem(uint32 itemID, const ItemType &type, const 
         case EVEDB::invCategories::Ship: {
             return ShipItem::_LoadItem<ShipItem>(itemID, type, data);
         } break;
-        case EVEDB::invCategories::Structure:
         case EVEDB::invCategories::Orbitals:
-        case EVEDB::invCategories::SovereigntyStructure:
-        case EVEDB::invCategories::StructureUpgrade: {
+        case EVEDB::invCategories::Structure:
+        case EVEDB::invCategories::StructureUpgrade:
+        case EVEDB::invCategories::SovereigntyStructure: {
             return StructureItem::_LoadItem<StructureItem>(itemID, type, data);
         } break;
         case EVEDB::invCategories::Charge: {      // probes are charges.
             switch (type.groupID()) {
-                case EVEDB::invGroups::Scanner_Probe:
                 case EVEDB::invGroups::Survey_Probe:
-                case EVEDB::invGroups::Warp_Disruption_Probe:
-                case EVEDB::invGroups::Obsolete_Probes: {   // make error for these?
+                case EVEDB::invGroups::Scanner_Probe:
+                case EVEDB::invGroups::Obsolete_Probes:
+                case EVEDB::invGroups::Warp_Disruption_Probe: {   // make error for these?
                     return ProbeItem::_LoadItem<ProbeItem>(itemID, type, data);
                 } break;
                 default: {
@@ -226,23 +226,26 @@ RefPtr<_Ty> InventoryItem::_LoadItem(uint32 itemID, const ItemType &type, const 
                this isnt written yet...
             } */
         } break;
+        // there are 40 groups in the celestial category.  im not testing all of them.
         case EVEDB::invCategories::Celestial: {
             switch (type.groupID()) {
                 case EVEDB::invGroups::Solar_System: {
                     return SolarSystem::_LoadItem<SolarSystem>(itemID, type, data);
                 } break;
-                case EVEDB::invGroups::Secure_Cargo_Container:
                 case EVEDB::invGroups::Cargo_Container:
                 case EVEDB::invGroups::Freight_Container:
-                case EVEDB::invGroups::Audit_Log_Secure_Container:
-                case EVEDB::invGroups::Mission_Container: {
+                case EVEDB::invGroups::Mission_Container:
+                case EVEDB::invGroups::Secure_Cargo_Container:
+                case EVEDB::invGroups::Audit_Log_Secure_Container: {
                     return CargoContainer::_LoadItem<CargoContainer>(itemID, type, data);
                 } break;
                 case EVEDB::invGroups::Wreck: {
                     return WreckContainer::_LoadItem<WreckContainer>(itemID, type, data);
                 } break;
-                case EVEDB::invGroups::Force_Field:
-                default: {
+                default:
+                // these may need their own class...not sure yet.
+                case EVEDB::invGroups::Wormhole:
+                case EVEDB::invGroups::Force_Field: {
                     // generic Celestial Object
                     return CelestialObject::_LoadItem<CelestialObject>(itemID, type, data);
                 } break;
@@ -263,6 +266,7 @@ RefPtr<_Ty> InventoryItem::_LoadItem(uint32 itemID, const ItemType &type, const 
                 case EVEDB::invGroups::Convoy:
                 case EVEDB::invGroups::Convoy_Drone:
                 //  added checks for all npc's   -allan 26Dec14
+                // no i didnt...i missed a few  9dec26
                 case EVEDB::invGroups::Drones:
                 case EVEDB::invGroups::Police_Drone:
                 case EVEDB::invGroups::Concord_Drone:
@@ -286,23 +290,24 @@ RefPtr<_Ty> InventoryItem::_LoadItem(uint32 itemID, const ItemType &type, const 
                 case EVEDB::invGroups::Deadspace_Sleeper_Sleepless_Sentinel:
                 case EVEDB::invGroups::Deadspace_Sleeper_Awakened_Sentinel:
                 case EVEDB::invGroups::Deadspace_Sleeper_Emergent_Sentinel:
-                 /* start at EVEDB::invGroups::Deadspace_Sleeper_Sleepless_Defender:
-                end at EVEDB::invGroups::Deadspace_Sleeper_Emergent_Patroller:
-                */
+
                 case EVEDB::invGroups::Incursion_Sanshas_Nation_Industrial:
                 case EVEDB::invGroups::Incursion_Sanshas_Nation_Capital:
                 case EVEDB::invGroups::Incursion_Sanshas_Nation_Frigate:
                 case EVEDB::invGroups::Incursion_Sanshas_Nation_Cruiser:
                 case EVEDB::invGroups::Incursion_Sanshas_Nation_Battleship: {
-                    _log(ITEM__WARNING, "item %u (type %u, group %u) defaulting to generic InventoryItem.", itemID, type.id(), type.groupID());
+                    _log(ITEM__WARNING, "item %u (type %u, group %u) defaulting to generic InventoryItem.", \
+                            itemID, type.id(), type.groupID());
                 } break;
                 default: {
-                    _log(ITEM__WARNING, "item %u (type %u, group %u,  cat %u) is not handled in II::_LoadItem::Entity.", itemID, type.id(), type.groupID(), type.categoryID());
+                    _log(ITEM__WARNING, "item %u (type %u, group %u,  cat %u) is not handled in II::_LoadItem::Entity.", \
+                            itemID, type.id(), type.groupID(), type.categoryID());
                 }
             }
         } break;
         default: {
-            _log(ITEM__WARNING, "item %u (type %u, group %u,  cat %u) is not handled in II::_LoadItem.", itemID, type.id(), type.groupID(), type.categoryID());
+            _log(ITEM__WARNING, "item %u (type %u, group %u,  cat %u) is not handled in II::_LoadItem.", \
+                    itemID, type.id(), type.groupID(), type.categoryID());
         } break;
     }
     // Generic item, create one:
@@ -414,9 +419,9 @@ InventoryItemRef InventoryItem::Spawn(ItemData &data)
             if (itemRef.get() == nullptr)
                 return InventoryItemRef(nullptr);
             // THESE SHOULD BE MOVED INTO A _type::Spawn() function that does not exist yet
-            itemRef->SetAttribute(AttrMass,             iType->mass(), false);           // Mass
-            itemRef->SetAttribute(AttrRadius,           iType->radius(), false);       // Radius
-            itemRef->SetAttribute(AttrVolume,           iType->volume(), false);       // Volume
+            itemRef->SetAttribute(AttrMass,             iType->mass(), false);       // Mass
+            itemRef->SetAttribute(AttrRadius,           iType->radius(), false);     // Radius
+            itemRef->SetAttribute(AttrVolume,           iType->volume(), false);     // Volume
             itemRef->SetAttribute(AttrCapacity,         iType->capacity(), false);   // Capacity
             return itemRef;
         } break;
@@ -464,34 +469,40 @@ InventoryItemRef InventoryItem::Spawn(ItemData &data)
             if (stationRef.get() == nullptr)
                 return StationItemRef(nullptr);
             // THESE SHOULD BE MOVED INTO A Station::Spawn() function that does not exist yet
+            stationRef->SetAttribute(AttrMass,          iType->mass(), false);       // Mass
+            stationRef->SetAttribute(AttrRadius,        iType->radius(), false);     // Radius
+            stationRef->SetAttribute(AttrVolume,        iType->volume(), false);     // Volume
+            stationRef->SetAttribute(AttrCapacity,      iType->capacity(), false);   // Capacity
             stationRef->SetAttribute(AttrShieldCharge,  stationRef->GetAttribute(AttrShieldCapacity), false);     // Shield Charge
             stationRef->SetAttribute(AttrArmorDamage,   EvilZero, false);                                         // Armor Damage
-            stationRef->SetAttribute(AttrMass,          iType->mass(), false);           // Mass
-            stationRef->SetAttribute(AttrRadius,        iType->radius(), false);       // Radius
-            stationRef->SetAttribute(AttrVolume,        iType->volume(), false);       // Volume
-            stationRef->SetAttribute(AttrCapacity,      iType->capacity(), false);   // Capacity
             return stationRef;
             } else if (iType->groupID() == EVEDB::invGroups::Station_Services) {
                 // this should never hit...throw error
-                codelog(INV__ERROR, "II::Spawn called for unhandled item type %u, cat %u in locID: %u.", iType->id(), iType->categoryID(), data.locationID);
+                sLog.Error("II::Spawn", "Unhandled item type %s(%u), cat %u in locID: %u.", \
+                        iType->name().c_str(), iType->id(), iType->categoryID(), data.locationID);
             }
         } break;
         case EVEDB::invCategories::Celestial: {
-            if ((iType->groupID() == EVEDB::invGroups::Secure_Cargo_Container)
-            or (iType->groupID() == EVEDB::invGroups::Cargo_Container)
-            or (iType->groupID() == EVEDB::invGroups::Freight_Container)
-            or (iType->groupID() == EVEDB::invGroups::Audit_Log_Secure_Container)
-            or (iType->groupID() == EVEDB::invGroups::Mission_Container)) {
-                return CargoContainer::Spawn(data);
-            } else if (iType->groupID() == EVEDB::invGroups::Wreck) {
-                return WreckContainer::Spawn(data);
-            } else if (iType->groupID() == EVEDB::invGroups::Force_Field) {
-                // Spawn force field item in TEMP_ENTITY_ID range and does NOT save Force_Field to db
-                uint32 itemID = InventoryItem::CreateTempItemID(data);
-                return InventoryItem::SpawnItem(itemID, data);
-            } else {
-                // Spawn new Celestial Object
-                return CelestialObject::Spawn(data);
+            switch(iType->groupID()) {
+                case EVEDB::invGroups::Cargo_Container:
+                case EVEDB::invGroups::Freight_Container:
+                case EVEDB::invGroups::Mission_Container:
+                case EVEDB::invGroups::Secure_Cargo_Container:
+                case EVEDB::invGroups::Audit_Log_Secure_Container: {
+                    return CargoContainer::Spawn(data);
+                } break;
+                case EVEDB::invGroups::Wreck: {
+                    return WreckContainer::Spawn(data);
+                } break;
+                case EVEDB::invGroups::Wormhole:
+                case EVEDB::invGroups::Force_Field: {
+                    uint32 itemID = InventoryItem::CreateTempItemID(data);
+                    return InventoryItem::SpawnItem(itemID, data);
+                } break;
+                default: {
+                    // Spawn new Celestial Object
+                    return CelestialObject::Spawn(data);
+                } break;
             }
         } break;
     }
@@ -709,7 +720,9 @@ void InventoryItem::Move(uint32 new_location/*locTemp*/, EVEItemFlags new_flag/*
             _log(ITEM__WARNING, "II::Move()::Remove() - %u is invalid location.", m_data.locationID);
         }
     } else {
+        // nothing changed...
         _log(ITEM__TRACE, "II::Move()::Remove() - same same same.");
+        return;
     }
 
     // update data
@@ -735,7 +748,9 @@ void InventoryItem::Move(uint32 new_location/*locTemp*/, EVEItemFlags new_flag/*
             _log(ITEM__WARNING, "II::Move()::Add() - %u is invalid location.", new_location);
         }
     } else {
+        // nothing changed...
         _log(ITEM__TRACE, "II::Move()::Add() - same same same.");
+        return;
     }
 
     if (IsTempItem(m_itemID) or IsNPC(m_itemID))

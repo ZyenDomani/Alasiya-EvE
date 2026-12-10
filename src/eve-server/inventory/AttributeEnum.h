@@ -1660,6 +1660,8 @@ enum EveAttrEnum {
     AttrclothingAlsoCoversCategory = 1797,
     AttrEwImmuneTarget = 1798,
     AttrimplantSetChristmas = 1799,
+    AttrWormholeAge = 1800,                     // may not need in favor of member data in wormholeSE
+    AttrWormholeSize = 1801,                    // may not need in favor of member data in wormholeSE
     AttrtriageRemoteModuleCapNeed = 1802,
     AttrMWDSignatureRadiusBonus = 1803,
     AttrQuafeHoldCapacity = 1804,

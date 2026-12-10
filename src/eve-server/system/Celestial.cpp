@@ -146,62 +146,7 @@ PyDict* AnomalySE::MakeSlimItem()
     PyDict *slim = new PyDict();
         slim->SetItemString("itemID",           new PyLong(m_self->itemID()));
         slim->SetItemString("typeID",           new PyInt(m_self->typeID()));
-        slim->SetItemString("dungeonDataID",    new PyInt(0)); //?  seen 2990651
+        slim->SetItemString("dungeonDataID",    new PyInt(0)); //should be our dungeonID  seen 2990651
         slim->SetItemString("ownerID",          new PyInt(m_ownerID));
-    return slim;
-}
-
-WormholeSE::WormholeSE(CelestialObjectRef self, PyServiceMgr& services, SystemManager* system)
-: CelestialSE(self, services, system)
-{
-    m_count = 0;
-    m_wormholeAge = WormHole::Age::Adolescent;
-    m_wormholeSize = (WormHole::Size::Full / 10);
-    // just guessing here....
-    m_expiryDate = GetFileTimeNow() + EvE::Time::Day;
-    m_nebulaType = 11785;  // data found in eveGraphics table.  yes.  11781 - 11786 (class 1-6)  -3715 doesnt work
-    // no clue what this is...may not be used.  seen 33, 263, 27 in logs
-    m_dunSpawnID = 0;
-}
-
-void WormholeSE::EncodeStateData(Buffer& into)
-{
-    using namespace Destiny;
-    BallHeader head = BallHeader();
-        head.entityID = m_self->itemID();
-        head.mode = Ball::Mode::STOP;
-        head.radius = m_self->radius();
-        head.posX = x();
-        head.posY = y();
-        head.posZ = z();
-        head.flags = 0;
-    into.Append(head);
-    MassSector mass = MassSector();
-        mass.mass = 10000000000;    // as seen in packets
-        mass.cloak = 0;
-        mass.harmonic = m_harmonic;
-        mass.corporationID = -1;
-        mass.allianceID = -1;
-    into.Append(mass);
-    STOP_Struct main;
-        main.formationID = -1;
-    into.Append(main);
-    _log(SE__DESTINY, "WormholeSE::EncodeStateData(): %s - id:%lli, mode:%u, flags:0x%X", GetName(), head.entityID, head.mode, head.flags);
-}
-
-PyDict* WormholeSE::MakeSlimItem()
-{
-    _log(SE__SLIMITEM, "MakeSlimItem for WormholeSE %s(%u)", GetName(), m_self->itemID());
-    PyDict *slim = new PyDict();
-        slim->SetItemString("itemID",                   new PyLong(m_self->itemID()));
-        slim->SetItemString("typeID",                   new PyInt(m_self->typeID()));
-        slim->SetItemString("ownerID",                  new PyInt(m_ownerID));
-        slim->SetItemString("otherSolarSystemClass",    new PyInt(sDataMgr.GetWHSystemClass(m_system->GetID())));
-        slim->SetItemString("wormholeSize",             new PyFloat(m_wormholeSize));
-        slim->SetItemString("wormholeAge",              new PyInt(m_wormholeAge));
-        slim->SetItemString("count",                    new PyInt(m_count));   //ships jumped thru?
-        slim->SetItemString("dunSpawnID",               new PyInt(m_dunSpawnID));
-        slim->SetItemString("nebulaType",               new PyInt(m_nebulaType));
-        slim->SetItemString("expiryDate",               new PyLong(m_expiryDate));
     return slim;
 }

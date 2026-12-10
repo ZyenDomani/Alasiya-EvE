@@ -940,6 +940,8 @@ void BallPark::ApplyVortexGravityTug(ShipSE* pShipSE, const Vector3d& vortexCent
 
         // Establish your classic 5-10 m/s pull speed drift constant
         double gravityPullVelocity = 7.5;
+        //double gravityPullVelocity = 3.0 + (7.0 * (1.0 - (distanceToVortex / 25000.0)));
+       //TODO:  setvelocity here and send to client for 'sideways' pulling.
 
         // Safely alter their Destiny movement engine parameters natively for this frame tick
         //pShipSE->DestinyMgr()->InjectExternalForceVector(pullVector * gravityPullVelocity);

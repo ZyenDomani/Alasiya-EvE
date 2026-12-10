@@ -5,6 +5,7 @@
   *
   * @Author:        Allan
   * @date:          12 December 2015
+  * @rewrite:       8 December 2026
   *
   * Updates:        James
   * Date:          13 November 2021
@@ -25,10 +26,8 @@
 
 /*  this class will need to keep track of all WH in universe, what systems they connect to, and how long they last.
  *
- *  it will need access to the system manager, a list of systems, and a way to boot a new system when needed.
- *
- *  this class will also need access to the wspace system manager (which may be same sysmgr)
- * with a way to access/track/boot as needed.
+ *  it will need access to the system manager, a list of systems, and a way to boot a new system when created.
+ *  wspace solar systems will use same sysmgr as k-space.
  *
  *  when one WH collapses, it will be in charge of creating new WH in the place of the old
  * one, making appropriate connections, and tracking any other changes in the WH itself
@@ -166,7 +165,8 @@ void WormholeMgr::Create(CosmicSignature& sig, uint32 exitSystemID/*0*/, uint32 
         iRef->SetAttribute(AttrWormholeMaxJumpMass, sRef->GetAttribute(AttrWormholeMaxJumpMass).get_int());
     }
 
-    iRef->SaveItem();
+// we are not saving these...
+    //iRef->SaveItem();
 
     DBSystemDynamicEntity entity = DBSystemDynamicEntity();
     entity.ownerID = ownerSystem;
@@ -181,10 +181,11 @@ void WormholeMgr::Create(CosmicSignature& sig, uint32 exitSystemID/*0*/, uint32 
     entity.position = iRef->position();
     entity.planetID = 0;
     SpaceEntity* pSE = sEntityFactory.BuildEntity(*pSysMgr, entity);
+    //wormholeSE class moved from system/celestial.cpp to system/wormhole.cpp
 
     sig.bubbleID = pSE->SysBubble()->GetID();
     // add wormhole to vector
-    m_wormholes.push_back(iRef->itemID());
+    //m_wormholes.push_back(iRef->itemID());
 
     // Call CreateExit() to create an exit wormhole (only if Create() was not called for an exit already)
     if (exitSystemID == 0) {
@@ -201,6 +202,7 @@ void WormholeMgr::Create(CosmicSignature& sig, uint32 exitSystemID/*0*/, uint32 
 
 }
 
+// note...exit will be created/added to exit system once found and entered from j-system side.  exits not scannable till used
 // Create exit for loaded systems
 void WormholeMgr::CreateExit(SystemManager* pFromSys, SystemManager* pToSys, uint32 sourceItemID)
 {
@@ -357,11 +359,21 @@ uint32 WormholeMgr::GetRandomDestination(const ItemType* whType) {
 1411    wormholeTargetSystem8   4   0   Specific target system 8 for wormholes  7
 1412    wormholeTargetSystem9   4   0   Specific target system 9 for wormholes  7
 1457   wormholeTargetDistribution  4   0   This is the distribution ID of the target wormhole distribution     7
+
+can rewrite/use the above for custom wh data...not used in client/not sent to client
+    AttrWormholeAge = 1800,
+    AttrWormholeSize = 1801,
+    AttrAnchorSystem, AttrChainDepth, AttrExitItemID, AttrHop1...AttrHopN
+    maxChainDepth
+
+ wormholeAge (0 = fresh, 1 = reaching end of natural lifetime, 2 = on the verge of collapse)
+ wormholeSize (0 = critically disrupted / <10% mass left, 1 = destabilized / <50% mass left, 2 = stable / >50% mass left)
+
     */
 
-/* WH groupID: 988
- *      70 items in db
- *
+/* WH groupID: 988 -   70(68) items in db
+ *  https://wiki.eveuniversity.org/Wormhole_attributes
+
  * graphicIDs - 3715 (lt blue, red center)
  *              2017  10817     312     Brown quarter
  *              2013  10813     312     Brown hemisphere
@@ -369,3 +381,35 @@ uint32 WormholeMgr::GetRandomDestination(const ItemType* whType) {
  *              2009  10809     312     Thick White  (dark, single point center with light to rbottom)
  *              2008  10795     15      Jovian Construct
  */
+
+/*
+Class	Feel	Notes
+C1	Starter	Low ship-mass holes; cruiser-friendly. Often has a highsec static.
+C2	Casual	Two statics is common; a frequent choice for small corps.
+C3	Solid ISK	Popular home class; strong ratting for the risk, usually a k-space static.
+C4	Defensive	Dual wormhole statics and no direct k-space static - hard to find, hard to invade.
+C5	Capital	High mass holes; capital ratting and escalations. Serious PvP.
+C6	Endgame	Maximum mass and reward; large-scale capital brawls.
+
+C13 - frigate-sized "shattered" holes; only frigates, destroyers and a few small hulls fit through the tiny mass limits.
+Shattered systems - no planets you can anchor on, often multiple statics and a static effect; used for daytripping and hunting.
+Thera - a unique, large shattered system with many static exits all over New Eden. It is a hub for explorers and roamers and is heavily patrolled.
+*/
+/*A static is a connection a system always regenerates to a fixed destination class. When a system's static dies (collapsed or expired), a new one of the same type spawns somewhere else. So a C3 with a highsec static will always have a route to highsec - the specific highsec system changes, the guarantee does not. Statics are why corps pick a home class: a reliable highsec static makes logistics easy; a C5 static makes for constant capital content.
+
+Wandering connections are the random, temporary holes that open into your system from elsewhere. They are unpredictable and are the usual way roamers and invaders arrive - which is why you scan your home every day.
+*/
+
+/*
+System effects
+Many wormhole systems have a persistent effect that changes your ship stats - and the strength scales with class (a C6 effect is far stronger than a C1). The main ones:
+
+Pulsar - boosts shields, reduces armour resists, cuts capacitor recharge.
+Magnetar - boosts damage and drone stats but hurts tracking, missile explosion and targeting.
+Black Hole - boosts speed, range and missile velocity; hurts tracking and inertia.
+Red Giant - boosts overheat, smartbombs, bombs and precision.
+Cataclysmic Variable - boosts remote reps and capacitor capacity; reduces recharge and local rep.
+Wolf-Rayet - big boost to armour resists and small weapon damage; reduces shield HP - a small-ship brawler's effect.
+Always check a system's effect before you commit a fight in it - a Magnetar can double a brawler's damage, and a Pulsar can flip a fit's tank on its head.
+*/
+

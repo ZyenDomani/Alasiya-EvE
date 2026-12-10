@@ -1,39 +1,35 @@
-/*
-    ------------------------------------------------------------------------------------
-    LICENSE:
-    ------------------------------------------------------------------------------------
-    This file is part of EVEmu: EVE Online Server Emulator
-    Copyright 2006 - 2014 The EVEmu Team
-    For the latest information visit http://evemu.org
-    ------------------------------------------------------------------------------------
-    This program is free software; you can redistribute it and/or modify it under
-    the terms of the GNU Lesser General Public License as published by the Free Software
-    Foundation; either version 2 of the License, or (at your option) any later
-    version.
+/**
+ * Wormhole.h
+ *      this is the class for wormholes
+ *
+ * @Author:     Allan
+ * @Version:    0.51
+ * @Date:       9Dec26
+ */
 
-    This program is distributed in the hope that it will be useful, but WITHOUT
-    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
-    FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public License for more details.
+#pragma once
 
-    You should have received a copy of the GNU Lesser General Public License along with
-    this program; if not, write to the Free Software Foundation, Inc., 59 Temple
-    Place - Suite 330, Boston, MA 02111-1307, USA, or go to
-    http://www.gnu.org/copyleft/lesser.txt.
-    ------------------------------------------------------------------------------------
-    Author:        Allan
-*/
-
-#ifndef EVEMU_SYSTEM_WORMHOLESVC_H_
-#define EVEMU_SYSTEM_WORMHOLESVC_H_
 
 #include "PyService.h"
-//#include "system/SystemDB.h"
+#include "system/Celestial.h"
 
 class WormHoleSvc
 : public PyService
 {
 public:
+    // default c'tor
+    WormHoleSvc() =delete;
+    // main c'tor
     WormHoleSvc(PyServiceMgr *mgr);
+    // copy c'tor
+    WormHoleSvc(const WormHoleSvc& oth) =delete;
+    // move c'tor
+    WormHoleSvc(WormHoleSvc&& oth) noexcept =default;
+    // copy assignment
+    WormHoleSvc& operator=(const WormHoleSvc& oth) =delete;
+    // move assignment
+    WormHoleSvc& operator=(WormHoleSvc&& oth) =default;
+    // d'tor
     virtual ~WormHoleSvc();
 
 protected:
@@ -44,9 +40,88 @@ protected:
     PyCallable_DECL_CALL(WormholeJump);
 };
 
-#endif  // EVEMU_SYSTEM_WORMHOLESVC_H_
+class WormholeSE : public CelestialSE {
+public:
+    // default c'tor
+    WormholeSE() =delete;
+    // main c'tor
+    WormholeSE(CelestialObjectRef self, PyServiceMgr& services, SystemManager* system);
+    // copy c'tor
+    WormholeSE(const WormholeSE& oth) =delete;
+    // move c'tor
+    WormholeSE(WormholeSE&& oth) noexcept =default;
+    // copy assignment
+    WormholeSE& operator=(const WormholeSE& oth) =delete;
+    // move assignment
+    WormholeSE& operator=(WormholeSE&& oth) =default;
+    // d'tor
+    virtual ~WormholeSE()                               { /* Do nothing here */ }
+
+    /* class type pointer querys. */
+    virtual const char*         GetSEType()             { return "Wormhole SE"; }
+    virtual WormholeSE*          GetWormholeSE()        { return this; }
+    /* class type tests. */
+    /* Base */
+    virtual bool                IsWormholeSE()          { return true; }
+
+    /* SpaceEntity interface */
+    virtual void                EncodeStateData(Buffer& into);
+
+    virtual PyDict*             MakeSlimItem();
+
+    void                        AddJump()               { ++m_count; }
+
+// we have ~27 unused wh-named attribs we can use here for number-type data.  this will drastically cut down on member objects
+private:
+    int64   m_expiryDate;
+    float   m_wormholeSize;
+    uint16  m_count;
+    uint16  m_dunSpawnID;
+    uint16  m_nebulaType;
+    int8    m_wormholeAge;
+
+    //m_destSystemID, m_destWormholeID / WormholeSE* m_pairedWH, m_remainingMass, m_maxJumpMass, m_expiryTime, m_count, m_wormholeAge, m_wormholeSize, m_nebulaType
+
+};
+
+namespace WormHole {
+    struct Class {
+        enum {
+            Unknown1    = 0,
+            Unknown2    = 1,
+            Unknown3    = 2,
+            Unknown4    = 3,
+            Dangerous1  = 4,
+            Dangerous2  = 5,
+            Deadly      = 6,
+            HiSec       = 7,
+            LoSec       = 8,
+            NullSec     = 9
+        };
+    };
+
+    struct Age {
+        enum {
+            New = 0,
+            Adolescent = 1,
+            Decaying = 2,
+            Closing = 3
+        };
+    };
+
+    struct Size {
+        // these are fuzzy logic (x/10)
+        enum {
+            Full = 10,
+            Reduced = 5,
+            Disrupted = 1
+        };
+    };
+}
+
 /**
-                wormholeClasses = {0: 'UI/Wormholes/Classes/Space',
+                wormholeClasses = {
+                 0: 'UI/Wormholes/Classes/Space',
                  1: 'UI/Wormholes/Classes/UnknownSpace',
                  2: 'UI/Wormholes/Classes/UnknownSpace',
                  3: 'UI/Wormholes/Classes/UnknownSpace',
@@ -94,5 +169,5 @@ protected:
                     desc = localization.GetByLabel('UI/InfoWindow/WormholeDescription', wormholeName=desc, wormholeClass=wClass, wormholeAge=wAge, remaining=remaining)
 
 
-                    
+
                  */

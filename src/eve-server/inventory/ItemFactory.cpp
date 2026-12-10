@@ -47,25 +47,26 @@
 
 ItemFactory::ItemFactory()
 :m_pClient(nullptr),
-m_nextTempID(0),
 m_nextNPCID(0),
+m_nextTempID(0),
 m_nextDroneID(0),
-m_nextMissileID(0)
+m_nextMissileID(0),
+m_nextWormholeID(0)
 {
 }
 
-int ItemFactory::Initialize()
-{
+int ItemFactory::Initialize() {
     ManagerDB::DeleteSpawnedRats(); // takes ~31.2s to run on main, 0.005s on dev
 
     if (sConfig.debug.DeleteTrackingCans)
         InventoryDB::DeleteTrackingCans();
 
     // Initialize ID Authority variables:
-    m_nextTempID = TEMP_ENTITY_ID;
     m_nextNPCID = NPC_ID;
-    m_nextMissileID = MISSILE_ID;
+    m_nextTempID = TEMP_ID;
     m_nextDroneID = DRONE_ID;
+    m_nextMissileID = MISSILE_ID;
+    m_nextWormholeID = WORMHOLE_ID;
 
     sLog.Blue("      ItemFactory", "Item Factory Initialized.");
     return 1;
@@ -117,8 +118,7 @@ void ItemFactory::SaveItems() {
     sLog.Warning("        SaveItems", "Saved %u Dynamic Items in %.3fms.", count, (GetTimeMSeconds() -startTime));
 }
 
-void ItemFactory::AddItem(InventoryItemRef iRef)
-{
+void ItemFactory::AddItem(InventoryItemRef iRef) {
     if (IsTempItem(iRef->itemID()))
         return;
 
@@ -129,34 +129,28 @@ void ItemFactory::AddItem(InventoryItemRef iRef)
     m_items.emplace(iRef->itemID(), iRef);
 }
 
-void ItemFactory::RemoveItem(uint32 itemID)
-{
+void ItemFactory::RemoveItem(uint32 itemID) {
     m_items.erase(itemID);
 }
 
-uint32 ItemFactory::GetNextTempID()
-{
-    if (m_nextTempID < PLANET_PIN_ID) {
-        ++m_nextTempID;
-    } else {
-        m_nextTempID = TEMP_ENTITY_ID;
-    }
-
-    return m_nextTempID;
+uint32 ItemFactory::GetNextNPCID() {
+    return ++m_nextNPCID;
 }
 
-uint32 ItemFactory::GetNextNPCID()
-{
-    return ++m_nextNPCID;
+uint32 ItemFactory::GetNextTempID() {
+    return ++m_nextTempID;
 }
 
 uint32 ItemFactory::GetNextDroneID() {
     return ++m_nextDroneID;
 }
 
-uint32 ItemFactory::GetNextMissileID()
-{
+uint32 ItemFactory::GetNextMissileID() {
     return ++m_nextMissileID;
+}
+
+uint32 ItemFactory::GetNextWormholeID() {
+    return ++m_nextWormholeID;
 }
 
 Inventory* ItemFactory::GetInventoryFromId(uint32 itemID, bool load /*true*/) {
@@ -376,6 +370,9 @@ InventoryItemRef ItemFactory::SpawnTempItem(ItemData &data) {
 
 CharacterRef ItemFactory::SpawnCharacter(CharacterData &charData, CorpData &corpData) {
     CharacterRef iRef = Character::Spawn(charData, corpData);
+    if (iRef.get() != nullptr)
+        AddItem(iRef);
+
     return iRef;
 }
 

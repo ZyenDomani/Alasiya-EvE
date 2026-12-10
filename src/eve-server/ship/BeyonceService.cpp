@@ -294,16 +294,16 @@ PyResult BeyonceBound::Handle_CmdStargateJump(PyCallArgs &call) {
         return PyStatic.NewNone();
     }
 
-    Vector3d delta = pGateSE->GetPosition() - call.client->GetShipSE()->GetPosition();
+    ShipSE* shipSE = call.client->GetShipSE();
+    Vector3d delta = pGateSE->GetPosition() - shipSE->GetPosition();
     double dist = delta.Length();
-    dist -= pGateSE->GetRadius();
+    dist -= (pGateSE->GetRadius() + shipSE->GetRadius());
     if (dist < 2500) {
         call.client->StargateJump(args.fromStargateID, args.toStargateID);
     } else {
         // {'FullPath': u'UI/Messages', 'messageID': 277027, 'label': u'GenericTooFarAway'}(u'You are too far away to do that.', None, None)
         call.client->SendNotifyMsg( "You are too far from the Gate to activate it. You need to be within 2500m but are %.0fm.", dist);
 
-        ShipSE* shipSE = call.client->GetShipSE();
         MoveData* mData = shipSE->GetMoveData();
         if (mData == nullptr)
             mData = shipSE->CreateMoveData();

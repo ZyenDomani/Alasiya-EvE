@@ -134,6 +134,7 @@ public:
     uint32                  GetNextTempID();
     uint32                  GetNextDroneID();
     uint32                  GetNextMissileID();
+    uint32                  GetNextWormholeID();
 
 
 protected:
@@ -157,6 +158,7 @@ private:
     uint32 m_nextTempID;
     uint32 m_nextDroneID;
     uint32 m_nextMissileID;
+    uint32 m_nextWormholeID;
 };
 
 //Singleton
